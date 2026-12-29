@@ -1,0 +1,75 @@
+'use client';
+import { useContext,useMemo,useState } from 'react';
+import { ArrowRight,CalendarRange,RefreshCw } from 'lucide-react';
+import { WorkspaceContext } from '../../components/shell';
+import { Button,Card,Dialog,Field,PageHeader,SectionHeader } from '../../components/ui';
+import { dateAt } from '../../domain/planner';
+import { proposal,applyPlan } from './planning';
+import type { UUID } from '../../domain/ids';
+import { message } from './service';
+import type { Local } from './settings';
+import type { Instant } from '../../domain/time';
+import type { Task } from '../../domain/entities';
+
+const short=(s:string)=>new Date(s).toLocaleString(undefined,{hour:'numeric',minute:'2-digit'});
+function label(task:Task) {return `${task.title} · ${task.estimated_min??'?'} min`;}
+function Review({local,current,close}:{local:Local;current:Instant;close:()=>void}) {
+  const input={first:dateAt(current,local.state.workspace.timezone),days:local.state.workspace.settings.scheduling_horizon_days,now:current,replan:true};
+  const plan=useMemo(()=>proposal(local.state,input),[local.state,current]);
+  const [selected,choose]=useState<Set<UUID>>(()=>new Set(plan.changes.map(c=>c.task.id)));
+  const [error,fail]=useState(''),[busy,wait]=useState(false);
+  async function apply() {
+    wait(true);fail('');
+    try {
+      const undo=await applyPlan(local.repo,plan,[...selected]);
+      local.offerUndo('Plan applied',undo);close();
+    } catch(e){fail(message(e));} finally{wait(false);}
+  }
+  return <Dialog title="Review proposed plan" close={()=>!busy&&close()}>
+    <div className="stack">
+      <Card><SectionHeader title="Available capacity"/><strong>{plan.capacity} min</strong><small>Buffers, protected time and existing events deducted.</small></Card>
+      {plan.warnings.length>0&&<Card><SectionHeader title="Existing conflicts"/>{plan.warnings.map((w,i)=><p key={i} role="status">{w}</p>)}</Card>}
+      <section><h3>Proposed changes</h3>{plan.changes.length?plan.changes.map(change=><label className="proposal-row" key={change.task.id}>
+        <input type="checkbox" checked={selected.has(change.task.id)} onChange={e=>choose(s=>{const n=new Set(s);if(e.target.checked)n.add(change.task.id);else n.delete(change.task.id);return n;})}/>
+        <span><b>{label(change.task)}</b><small>{change.previous.map(b=>b.start_at&&`${short(b.start_at)}–${short(b.end_at!)}`).join(', ')||'Unscheduled'} <ArrowRight/> {change.next.map(b=>`${short(b.start_at!)}–${short(b.end_at!)}`).join(', ')}</small></span>
+      </label>):<p>No feasible schedule changes.</p>}</section>
+      <section><h3>Unscheduled</h3>{plan.unscheduled.length?plan.unscheduled.map(item=><p className="notice" key={item.task.id}><b>{item.task.title}</b> · {item.minutes??'No estimate'} min · {item.reason}</p>):<p>Every eligible task fits.</p>}</section>
+      <p>Only selected tasks change. Existing fixed, protected, completed and started blocks remain unchanged.</p>
+      {error&&<p role="alert">{error}</p>}
+      <Button loading={busy} disabled={!selected.size} onClick={apply}>Apply selected changes</Button>
+    </div>
+  </Dialog>;
+}
+export function Scheduler({compact=false}:{compact?:boolean}) {
+  const {local,current}=useContext(WorkspaceContext)!;
+  const [review,setReview]=useState(false);
+  const start=local.state.records.planner_checkins.find(c=>c.local_date===dateAt(current,local.state.workspace.timezone));
+  const card=<Card className="stack"><h2><CalendarRange/> Plan work</h2>
+    <p>Build a deterministic proposal from your availability, deadlines, energy check-in and existing events.</p>
+    <Button onClick={()=>setReview(true)}><RefreshCw/>Preview day or week</Button>
+    <details><summary>Today's planning check-in</summary><Checkin local={local} current={current} existing={start}/></details>
+  </Card>;
+  if(review) return <Review local={local} current={current} close={()=>setReview(false)}/>;
+  return compact?card:<><PageHeader title="Planning"/><div className="max-w-2xl">{card}</div></>;
+}
+function Checkin({local,current,existing}:{local:Local;current:Instant;existing?:Local['state']['records']['planner_checkins'][number]}) {
+  const [energy,setEnergy]=useState(existing?.energy??'normal'),[mode,setMode]=useState(existing?.mode??local.state.workspace.settings.mode),[capacity,setCapacity]=useState<number|''>(existing?.capacity_min??''),[error,fail]=useState('');
+  const date=dateAt(current,local.state.workspace.timezone);
+  return <form className="stack" onSubmit={async e=>{
+    e.preventDefault();
+    try{await local.repo.transact(s=>{
+      const row=s.records.planner_checkins.find(c=>!c.deleted_at&&c.local_date===date);
+      const baseRow={local_date:localDate.parse(date),energy:enums.energy.parse(energy),mode:enums.planner_mode.parse(mode),capacity_min:capacity===''?null:Number(capacity),note:null};
+      const b=requireBase(s,'planner_checkins',row);
+      return requireBatch(s,[row?{...b,action:'update',fields:baseRow}:{...b,action:'create',base_version:0,fields:baseRow}]);
+    });fail('Saved.');}catch(e){fail(e instanceof Error?e.message:'Could not save.');}
+  }}>
+    <div className="pair"><Field label="Energy" kind="select" value={energy} onChange={e=>setEnergy(e.target.value as typeof energy)}><option>low</option><option>normal</option><option>high</option></Field>
+    <Field label="Planning mode" kind="select" value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option>normal</option><option>exam</option><option>placement</option><option>research</option></Field></div>
+    <Field label="Capacity cap (minutes, optional)" type="number" min={0} max={1440} value={capacity} onChange={e=>setCapacity(e.target.value===''?'':Number(e.target.value))}/>
+    {error&&<p role="status">{error}</p>}<Button type="submit">Save check-in</Button>
+  </form>;
+}
+import {base as requireBase,batch as requireBatch} from './planning';
+import {enums} from '../../domain/enums';
+import {localDate} from '../../domain/time';

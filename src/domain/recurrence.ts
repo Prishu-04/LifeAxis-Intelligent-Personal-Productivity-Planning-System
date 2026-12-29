@@ -57,7 +57,7 @@ export function events(data: Snapshot, start: number, end: number): Event[] {
   if (!Number.isFinite(start+end) || end<=start || end-start>400*1440*minute) throw Error('Use a calendar range of up to 400 days.');
   const zone = data.workspace.timezone;
   const items: Event[] = [];
-  const exceptions = new Set(data.records.recurrence_exceptions.filter(r => !r.deleted_at).map(r => `${r.rule_id}/${r.occurrence_key}`));
+  const exceptions = new Map(data.records.recurrence_exceptions.filter(r=>!r.deleted_at).map(r=>[`${r.rule_id}/${r.occurrence_key}`,r]));
   for (const row of data.records.calendar_blocks) {
     if (row.deleted_at || row.status==='cancelled') continue;
     const slot = span(row,zone);
@@ -85,9 +85,23 @@ export function events(data: Snapshot, start: number, end: number): Event[] {
       if (clock && !actual.toPlainDateTime().equals(wall)) continue;
       count++;
       const id = `${series.id}/${key}`;
-      if (exceptions.has(id)) continue;
+      const exception=exceptions.get(id);
+      if(exception?.action==='skip') continue;
+      if(exception?.action==='replace') {
+        const row=data.records.calendar_blocks.find(b=>b.id===exception.replacement_block_id&&!b.deleted_at);
+        if(row) {const slot=span(row,zone);if(overlaps(slot,{start,end})) items.push({...slot,key:row.id,block:row,row});}
+        continue;
+      }
       const from = actual.epochMilliseconds;
-      const to = clock ? from+series.duration_min*minute : date.add({days:series.duration_min/1440}).toZonedDateTime(tz).epochMilliseconds;
+      let to:number;
+      if(clock) {
+        const target=actual.add({minutes:series.duration_min});
+        if(target.toPlainDateTime().since(actual.toPlainDateTime()).total({unit:'minutes'})!==series.duration_min) continue;
+        to=target.epochMilliseconds;
+      } else {
+        if(series.duration_min%1440) throw Error('All-day recurrence duration must be whole days.');
+        to=date.add({days:series.duration_min/1440}).toZonedDateTime(tz).epochMilliseconds;
+      }
       if (from>=end || to<=start) continue;
       items.push({key:id,series,start:from,end:to,block:{ title:series.title,kind:series.kind,status:'planned',timezone:series.timezone,
         rule_id:series.id,occurrence_key:key,all_day:!clock,start_at:clock?iso(from):null,end_at:clock?iso(to):null,

@@ -4,6 +4,9 @@ import { AppShell } from '@/components/shell';
 import './globals.css';
 import './workspace.css';
 import './local.css';
+import '@fullcalendar/core/index.css';
+import '@fullcalendar/daygrid/index.css';
+import '@fullcalendar/timegrid/index.css';
 
 export const metadata = { title: 'LifeAxis', manifest: '/manifest.webmanifest', icons: { icon: '/lifeaxis-192.png', apple: '/lifeaxis-192.png' }, robots: { index: false, follow: false } };
 

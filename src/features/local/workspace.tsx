@@ -2,13 +2,16 @@
 
 import { useContext, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, CalendarDays, Clock3, Flag, Inbox, ListChecks, Moon, Plus, Sun, Timer } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, Clock3, Flag, Inbox, ListChecks, Moon, Plus, Sun } from 'lucide-react';
 import { WorkspaceContext } from '../../components/shell';
 import { Button, Card, EmptyState, Field, PageHeader, SectionHeader, StatCard } from '../../components/ui';
 import { daySummary, zoned } from '../../domain/planner';
 import { enums } from '../../domain/enums';
 import { SettingsPage } from './settings';
 import { dueLabel, statusText, TaskList } from './tasks';
+import { Calendar } from './calendar';
+import { Focus } from './focus';
+import { Scheduler } from './scheduler';
 
 function TaskPage() {
   const {local,edit} = useContext(WorkspaceContext)!;
@@ -37,7 +40,9 @@ export function Workspace({ title }: { title: string }) {
   const zone = workspace.timezone;
   if (title==='Settings') return <SettingsPage local={local} theme={<Button variant="secondary" onClick={changeTheme}>{light ? <Moon /> : <Sun />}Switch to {light ? 'dark' : 'light'} mode</Button>} />;
   if (title==='Tasks') return <TaskPage />;
-  if (title!=='Today' && title!=='Calendar') return <Card><PageHeader title={title} /><EmptyState>{title==='Onboarding' ? 'Your workspace is already set up.' : 'This module is unavailable.'}</EmptyState><Link href="/today">Return to Today</Link></Card>;
+  if (title==='Calendar') return <Calendar />;
+  if (title==='Focus') return <Focus local={local}/>;
+  if (title!=='Today') return <Card><PageHeader title={title} /><EmptyState>{title==='Onboarding' ? 'Your workspace is already set up.' : 'This module is unavailable.'}</EmptyState><Link href="/today">Return to Today</Link></Card>;
   const {today,blocks,minutes} = daySummary(local.state,current);
   const top = tasks.filter(t => t.top_date===today && t.status!=='archived').sort((a,b) => Number(a.top_rank)-Number(b.top_rank));
   const inbox = tasks.filter(t => t.status==='inbox');
@@ -53,7 +58,7 @@ export function Workspace({ title }: { title: string }) {
     <Link href="/settings">Edit availability <ArrowRight /></Link></Card>;
   return <><PageHeader title={title} actions={title==='Today' && <Button variant="secondary" onClick={() => edit()}><Plus />Add task</Button>}>
     <div className="date"><CalendarDays />{date}<span>{workspace.name}</span></div></PageHeader>
-    {title==='Calendar' ? timeline : <>
+    <>
       <div className="summary">
         <StatCard label="Top priorities" icon={<ListChecks className="teal" />} value={`${top.length} / 3`} detail={`${top.filter(t => t.status==='done').length} completed`}>{null}</StatCard>
         <StatCard label="Inbox" icon={<Inbox className="violet" />} value={inbox.length} detail="Awaiting review">{null}</StatCard>
@@ -66,10 +71,10 @@ export function Workspace({ title }: { title: string }) {
         <Card className="priorities"><SectionHeader title="Top priorities" />
           <TaskList local={local} tasks={top} edit={edit} empty="Star up to three tasks to focus on today." />
           {free && <Button variant="secondary" onClick={() => edit(undefined,free)}><Plus />Add priority</Button>}</Card>
-        {timeline}
+        <div className="stack">{timeline}<Scheduler compact/></div>
         <Card><SectionHeader title="Upcoming deadlines" />{due.length ? due.slice(0,5).map(t => <button key={t.id} className="deadline w-full text-left" onClick={() => edit(t)}><Flag /><b>{t.title}</b><span>{dueLabel(t,zone)}</span></button>) : <EmptyState>No open deadlines.</EmptyState>}</Card>
         <Card><h2><BookOpen /> Study roadmaps</h2><EmptyState>Study tracking is unavailable.</EmptyState></Card>
-        <Card><h2><Timer /> Focus time</h2><EmptyState>Focus tracking is unavailable.</EmptyState></Card>
-      </div></>}
+        <Focus local={local} compact/>
+      </div></>
   </>;
 }
