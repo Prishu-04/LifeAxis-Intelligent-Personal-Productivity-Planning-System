@@ -125,7 +125,9 @@ export function Calendar() {
     }
     const moved={...ev.block,start_at:instant.parse(arg.event.start.toISOString()),end_at:instant.parse(arg.event.end.toISOString())};
     const start=span(moved,zone);
-    if(occurrences.some(item=>item.key!==ev.key&&item.block.kind!=='actual'&&item.start<start.end&&start.start<item.end)) notify('Conflict flagged. Existing fixed or protected events were not changed.');
+    const lockedConflict=occurrences.some(item=>item.key!==ev.key&&['fixed','protected'].includes(item.block.kind)&&item.start<start.end&&start.start<item.end);
+    if(lockedConflict){arg.revert();notify('Move rejected. It overlaps a fixed or protected event.');return;}
+    if(occurrences.some(item=>item.key!==ev.key&&item.block.kind!=='actual'&&item.start<start.end&&start.start<item.end)) notify('Conflict flagged. Existing flexible event remains unchanged.');
     try {
       await repo.transact(s=>{
         const live=s.records.calendar_blocks.find(b=>b.id===ev.row!.id);

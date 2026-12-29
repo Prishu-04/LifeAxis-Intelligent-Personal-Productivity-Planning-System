@@ -36,7 +36,10 @@ function NavItem({ name, close }: { name: string; close?: () => void }) {
   const Icon = icons[name] ?? ListChecks;
   const content = <><Icon /><span>{name}</span></>;
   if (!destinations.includes(name)) return <span className="nav-item" aria-disabled="true" title={`${name} unavailable`}>{content}<LockKeyhole className="unavailable" /></span>;
-  return <Link className="nav-item" aria-current={path === href ? 'page' : undefined} aria-label={name} href={href} title={name} onClick={close}>{content}</Link>;
+  return <Link className="nav-item" aria-current={path === href ? 'page' : undefined} aria-label={name} href={href} title={name} onClick={event=>{
+    close?.();
+    if(!navigator.onLine){event.preventDefault();window.location.assign(href);}
+  }}>{content}</Link>;
 }
 
 function Navigation({ close }: { close?: () => void }) {

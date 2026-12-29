@@ -1,7 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import type { Snapshot } from './archive';
 import type { EntityMap, Task } from './entities';
-import { conflicts, events, iso, midnight, minute, reserves, span, type Block, type Slot } from './recurrence';
+import { conflicts, events, iso, midnight, minute, overlaps, reserves, span, type Block, type Slot } from './recurrence';
 import type { Instant } from './time';
 
 export function subtract(open:Slot[], busy:Slot[]) {
@@ -31,7 +31,7 @@ const energy={low:1,normal:2,high:3};
 export function windows(data:Snapshot,date:Temporal.PlainDate) {
   const {timezone,settings}=data.workspace;
   const key=date.toString();
-  const time=(t:string)=>date.toPlainDateTime(t).toZonedDateTime(timezone).epochMilliseconds;
+  const time=(t:string)=>date.toPlainDateTime(t).toZonedDateTime(timezone,{disambiguation:'reject'}).epochMilliseconds;
   const open:Slot[]=[],protectedTime:Slot[]=[];
   for(const w of data.records.availability_windows) {
     if(w.deleted_at || !w.weekdays.includes(date.dayOfWeek) || (w.start_date && w.start_date>key) || (w.end_date && w.end_date<key)) continue;
@@ -50,11 +50,14 @@ export function availability(data:Snapshot,first:string,days:number,now:Instant)
   const buffer=settings.buffer_min*minute;
   const items=events(data,start-buffer,end+buffer).filter(e=>reserves(e.block));
   const protectedTime=Array.from({length:days+2},(_,i)=>windows(data,date.add({days:i-1})).protectedTime).flat();
+  const allDayBlackouts=items.filter(e=>e.block.all_day&&['fixed','protected'].includes(e.block.kind)).map(e=>e);
   const padded=(s:Slot)=>({start:s.start-buffer,end:s.end+buffer});
   const grid=Array.from({length:days},(_,i)=>{
     const day=date.add({days:i});
     const check=data.records.planner_checkins.find(c=>!c.deleted_at && c.local_date===day.toString());
-    const open=windows(data,day).open.map(s=>({...s,start:Math.max(s.start,Math.ceil(Date.parse(now)/minute)*minute)}));
+    const dayStart=day.toZonedDateTime(zone).epochMilliseconds,dayEnd=day.add({days:1}).toZonedDateTime(zone).epochMilliseconds;
+    const blackout=allDayBlackouts.filter(e=>e.start<dayEnd&&dayStart<e.end).map(e=>({start:Math.max(e.start,dayStart),end:Math.min(e.end,dayEnd)}));
+    const open=subtract(windows(data,day).open.map(s=>({...s,start:Math.max(s.start,Math.ceil(Date.parse(now)/minute)*minute)})),blackout);
     const level=check?.energy ?? 'normal';
     const cap=check?.capacity_min ?? (level==='low'?Math.floor(total(subtract(open,[]))/2):Infinity);
     return {open,level,cap,mode:check?.mode ?? settings.mode,used:0};
@@ -111,7 +114,7 @@ export function schedule(data:Snapshot,request:Request) {
         const size=Math.min(budget,length({start:from,end:Math.min(due,gap.end)}));
         available+=size;
         let take=Math.min(size,remaining);
-        if(take<remaining) {
+      if(take<remaining) {
           if(!task.splittable) continue;
           take=Math.min(take,remaining-settings.min_chunk_min);
           if(take<settings.min_chunk_min) continue;
@@ -130,6 +133,10 @@ export function schedule(data:Snapshot,request:Request) {
         start_date:null,end_date:null,domain_id:task.domain_id,course_id:null,rule_id:null,occurrence_key:null,notes:previous[0]?.notes??null,energy_demand:task.energy_demand};
     });
     if(next.length!==previous.length||next.some((b,i)=>b.start_at!==previous[i]?.start_at||b.end_at!==previous[i]?.end_at)) changes.push({task,previous,next});
+  }
+  for(const change of changes) for(const b of change.next) {
+    const slot=span(b,zone);
+    if(items.some(e=>e.block.kind==='fixed'&&overlaps(slot,e))) throw Error('Plan would overlap a fixed event.');
   }
   return {request,changes,unscheduled,warnings,capacity,buffer};
 }

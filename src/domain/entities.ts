@@ -50,13 +50,13 @@ export const taskFields = z.strictObject({
 export const blockFields = z.strictObject({
   title, kind: enums.block_kind, status: enums.block_status, start_at: instant.nullable(), end_at: instant.nullable(),
   all_day: z.boolean(), start_date: localDate.nullable(), end_date: localDate.nullable(), timezone: zone,
-  domain_id: uuid.nullable(), task_id: uuid.nullable(), course_id: z.null(), rule_id: uuid.nullable(), occurrence_key: localDate.nullable(),
+  domain_id: uuid.nullable(), task_id: uuid.nullable(), course_id: uuid.nullable(), rule_id: uuid.nullable(), occurrence_key: localDate.nullable(),
   energy_demand: enums.energy, notes: z.string().max(20000).nullable(),
 }).refine(b => !!b.rule_id===!!b.occurrence_key && (b.all_day ? !b.start_at && !b.end_at && b.start_date && b.end_date && b.start_date < b.end_date
   : !b.start_date && !b.end_date && b.start_at && b.end_at && Date.parse(b.start_at) < Date.parse(b.end_at)), 'Invalid calendar interval.');
 export const ruleFields = z.strictObject({
   title, timezone:zone, dtstart_local:z.string().regex(/^\d{4}-\d\d-\d\d(?:T\d\d:\d\d)?$/), duration_min:z.int().positive().max(31*1440),
-  rule:z.string().max(256),kind:enums.block_kind,domain_id:uuid.nullable(),course_id:z.null(),task_id:uuid.nullable(),until_date:localDate.nullable(),
+  rule:z.string().max(256),kind:enums.block_kind,domain_id:uuid.nullable(),course_id:uuid.nullable(),task_id:uuid.nullable(),until_date:localDate.nullable(),
 }).refine(r => {
   try {
     const {count,until}=parseRule(r.rule);
@@ -102,20 +102,40 @@ export const entitySchemas = {
   plan_changes:commonColumns.extend({proposal_id:uuid,applied_at:instant,undone_at:instant.nullable(),entries:z.array(z.strictObject({
     block_id:uuid,previous:blockFields.nullable(),next:blockFields.nullable(),result_version:z.int().positive(),
   })).min(1).max(500)}),
-  roadmaps:commonColumns.extend({domain_id:uuid,title,description:z.string().nullable(),start_date:localDate.nullable(),end_date:localDate.nullable(),source_key:z.string().nullable()})
+  roadmaps:commonColumns.extend({domain_id:uuid.nullable(),title,description:z.string().nullable(),start_date:localDate.nullable(),end_date:localDate.nullable(),source_key:z.string().nullable()})
     .refine(r=>!r.start_date||!r.end_date||r.start_date<=r.end_date),
-  study_modules:commonColumns.extend({roadmap_id:uuid,title,description:z.string().nullable(),sort_order:z.int(),start_date:localDate.nullable(),end_date:localDate.nullable()}),
-  study_topics:commonColumns.extend({module_id:uuid,title,description:z.string().nullable(),sort_order:z.int(),status:enums.topic_status,difficulty:z.int().min(1).max(5).nullable(),
+  study_modules:commonColumns.extend({roadmap_id:uuid,title,description:z.string().nullable(),sort_order:z.int(),start_date:localDate.nullable(),end_date:localDate.nullable(),source_key:z.string().nullable()}),
+  study_topics:commonColumns.extend({module_id:uuid,title,description:z.string().nullable(),sort_order:z.int(),source_key:z.string().nullable(),status:enums.topic_status,difficulty:z.int().min(1).max(5).nullable(),
     estimated_min:z.int().positive().nullable(),target_start:localDate.nullable(),target_end:localDate.nullable(),next_review:localDate.nullable(),
     resources:z.array(z.strictObject({title,url:z.url({protocol:/^https?$/})})),evidence:z.string().nullable(),mastered_at:instant.nullable()})
     .refine(t => (t.status!=='mastered'||!!t.evidence?.trim()) && (!t.target_start||!t.target_end||t.target_start<=t.target_end)),
+  topic_prerequisites:commonColumns.extend({topic_id:uuid,prerequisite_topic_id:uuid}),
+  study_attempts:commonColumns.extend({topic_id:uuid,kind:enums.attempt_kind,source:z.string().trim().min(1).max(200),occurred_at:instant,
+    duration_min:z.int().positive().max(1440),result:enums.attempt_result,independent:z.boolean(),questions_attempted:z.int().nonnegative().nullable(),
+    correct:z.int().nonnegative().nullable(),marks:z.number().finite().nullable(),maximum_marks:z.number().positive().nullable(),
+    complexity:z.string().max(80).nullable(),notes:z.string().max(4000).nullable()})
+    .refine(a=>(a.questions_attempted===null)===(a.correct===null) && (a.correct===null||a.questions_attempted!==null&&a.correct<=a.questions_attempted)
+      && (a.maximum_marks===null ? a.marks===null : a.marks!==null&&a.marks<=a.maximum_marks)
+      && (a.kind!=='dsa'||a.complexity!==null)),
+  mock_tests:commonColumns.extend({kind:z.enum(['gate_da','gate_cs','aptitude']),title,occurred_at:instant,duration_min:z.int().positive().max(1440),
+    marks:z.number().finite(),maximum_marks:z.number().positive(),questions_attempted:z.int().nonnegative().nullable(),correct:z.int().nonnegative().nullable(),
+    negative_marking:z.boolean(),source:z.string().trim().min(1).max(200),notes:z.string().max(4000).nullable()})
+    .refine(m=>(m.questions_attempted===null)===(m.correct===null)&&(m.correct===null||m.questions_attempted===null||m.correct<=m.questions_attempted)&&m.marks<=m.maximum_marks),
+  semesters:commonColumns.extend({title,academic_year:z.string().trim().min(1).max(30),term:z.string().trim().min(1).max(40),start_date:localDate,end_date:localDate})
+    .refine(s=>s.start_date<=s.end_date),
+  courses:commonColumns.extend({semester_id:uuid,title,code:z.string().trim().min(1).max(40),instructor:z.string().nullable(),room:z.string().nullable(),credits:z.number().nonnegative().nullable()}),
+  attendance:commonColumns.extend({course_id:uuid,occurred_on:localDate,status:enums.attendance_status,scheduled_min:z.int().positive().max(1440),notes:z.string().max(1000).nullable()}),
+  assessments:commonColumns.extend({course_id:uuid,title,kind:z.enum(['assignment','quiz','exam','lab','other']),due_at:instant.nullable(),due_date:localDate.nullable(),
+    task_id:uuid.nullable(),status:z.enum(['planned','submitted','graded','cancelled']),marks:z.number().finite().nullable(),maximum_marks:z.number().positive().nullable(),notes:z.string().max(4000).nullable()})
+    .refine(a=>!(a.due_at&&a.due_date)&&(a.marks===null)===(a.maximum_marks===null)&&(a.maximum_marks===null||a.marks!<=a.maximum_marks)),
   import_runs: commonColumns.extend({
-    source_kind: z.literal('workspace_json'), source_checksum: z.string().regex(/^[a-f0-9]{64}$/),
-    started_at: instant, completed_at: instant.nullable(), summary: z.strictObject({ export_id: uuid, tasks: z.int().nonnegative() }),
+    source_kind: z.enum(['workspace_json','study_source']), source_checksum: z.string().regex(/^[a-f0-9]{64}$/),
+    started_at: instant, completed_at: instant.nullable(), summary: z.record(z.string(),z.union([uuid,z.int().nonnegative(),z.string().max(200)])),
     status: z.enum(['previewed','committed','failed','rolled_back']),
   }),
   import_keys: commonColumns.extend({
-    source_kind: z.literal('workspace_json'), external_key: uuid, entity_type: z.literal('tasks'), entity_id: uuid, import_run_id: uuid,
+    source_kind: z.enum(['workspace_json','study_source']), external_key: z.string().min(1).max(300),
+    entity_type:z.enum(['tasks','roadmaps','study_modules','study_topics','semesters','courses','assessments']),entity_id:uuid,import_run_id:uuid,
   }),
 };
 

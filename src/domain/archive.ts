@@ -10,12 +10,18 @@ const legacy = z.strictObject({
   availability_windows: entitySchemas.availability_windows.array(), calendar_blocks: entitySchemas.calendar_blocks.array(),
   import_runs: entitySchemas.import_runs.array(), import_keys: entitySchemas.import_keys.array(),
 });
+const phase3 = legacy.extend({recurrence_rules:entitySchemas.recurrence_rules.array(),recurrence_exceptions:entitySchemas.recurrence_exceptions.array(),
+  planner_checkins:entitySchemas.planner_checkins.array(),plan_changes:entitySchemas.plan_changes.array(),focus_sessions:entitySchemas.focus_sessions.array(),
+  roadmaps:entitySchemas.roadmaps.array(),study_modules:entitySchemas.study_modules.array(),study_topics:entitySchemas.study_topics.array()});
 export const recordsSchema = legacy.extend({
   recurrence_rules:entitySchemas.recurrence_rules.array(),recurrence_exceptions:entitySchemas.recurrence_exceptions.array(),
   planner_checkins:entitySchemas.planner_checkins.array(),plan_changes:entitySchemas.plan_changes.array(),focus_sessions:entitySchemas.focus_sessions.array(),
   roadmaps:entitySchemas.roadmaps.array(),study_modules:entitySchemas.study_modules.array(),study_topics:entitySchemas.study_topics.array(),
+  topic_prerequisites:entitySchemas.topic_prerequisites.array(),study_attempts:entitySchemas.study_attempts.array(),mock_tests:entitySchemas.mock_tests.array(),
+  semesters:entitySchemas.semesters.array(),courses:entitySchemas.courses.array(),attendance:entitySchemas.attendance.array(),assessments:entitySchemas.assessments.array(),
 });
-export const emptyPlanning = () => ({recurrence_rules:[],recurrence_exceptions:[],planner_checkins:[],plan_changes:[],focus_sessions:[],roadmaps:[],study_modules:[],study_topics:[]});
+export const emptyPlanning = () => ({recurrence_rules:[],recurrence_exceptions:[],planner_checkins:[],plan_changes:[],focus_sessions:[],roadmaps:[],study_modules:[],study_topics:[],
+  topic_prerequisites:[],study_attempts:[],mock_tests:[],semesters:[],courses:[],attendance:[],assessments:[]});
 export type Records = z.infer<typeof recordsSchema>;
 export const snapshotSchema = z.strictObject({ workspace: workspaceSchema, records: recordsSchema });
 export type Snapshot = z.infer<typeof snapshotSchema>;
@@ -83,15 +89,38 @@ export function validateLinks({ workspace, records }: Snapshot) {
   const roadmaps=new Set(live(records.roadmaps).map(r=>r.id));
   const modules=new Set(live(records.study_modules).map(m=>m.id));
   const topics=new Set(live(records.study_topics).map(t=>t.id));
-  if(live(records.roadmaps).some(r=>!domainIds.has(r.domain_id))||live(records.study_modules).some(m=>!roadmaps.has(m.roadmap_id))||live(records.study_topics).some(t=>!modules.has(t.module_id))) throw Error('Invalid topic ancestry.');
+  const topicRows=new Map(live(records.study_topics).map(t=>[t.id,t]));
+  const prereqs=live(records.topic_prerequisites);
+  if(prereqs.some(p=>p.topic_id===p.prerequisite_topic_id||!topics.has(p.topic_id)||!topics.has(p.prerequisite_topic_id))) throw Error('Invalid topic prerequisite.');
+  const edges=new Map<UUID,UUID[]>();
+  for(const p of prereqs) edges.set(p.topic_id,[...(edges.get(p.topic_id)??[]),p.prerequisite_topic_id]);
+  const visiting=new Set<UUID>(),visited=new Set<UUID>();
+  function visit(id:UUID) {
+    if(visiting.has(id)) throw Error('Prerequisites cannot contain a cycle.');
+    if(visited.has(id)) return;
+    visiting.add(id);for(const next of edges.get(id)??[]) visit(next);visiting.delete(id);visited.add(id);
+  }
+  for(const id of topics) visit(id);
+  for(const attempt of live(records.study_attempts)) if(!topics.has(attempt.topic_id)) throw Error('Attempt topic is missing.');
+  for(const topic of topicRows.values()) if(topic.status==='mastered' && !live(records.study_attempts).some(a=>a.topic_id===topic.id&&a.independent&&['solved','reviewed'].includes(a.result)&&!!a.notes?.trim())) throw Error('Mastery needs an independent solved or reviewed attempt with evidence.');
+  if(live(records.semesters).some(s=>s.start_date>s.end_date)) throw Error('Invalid semester date range.');
+  const semesterIds=new Set(live(records.semesters).map(s=>s.id));
+  const courses=new Set(live(records.courses).map(c=>c.id));
+  if(live(records.courses).some(c=>!semesterIds.has(c.semester_id))) throw Error('Course semester is missing.');
+  for(const a of live(records.attendance)) if(!courses.has(a.course_id)) throw Error('Attendance course is missing.');
+  for(const a of live(records.assessments)) if(!courses.has(a.course_id)||(a.task_id&&!allTasks.has(a.task_id))) throw Error('Assessment link is missing.');
+  if(live(records.roadmaps).some(r=>r.domain_id&&!domainIds.has(r.domain_id))||live(records.study_modules).some(m=>!roadmaps.has(m.roadmap_id))||live(records.study_topics).some(t=>!modules.has(t.module_id))) throw Error('Invalid topic ancestry.');
   for(const s of sessions) if((s.topic_id&&!topics.has(s.topic_id))||(s.task_id&&!allTasks.has(s.task_id))||(s.domain_id&&!domainIds.has(s.domain_id))) throw Error('Missing focus link.');
+  const courseIds=new Set(live(records.courses).map(c=>c.id));
   for (const b of [...live(records.calendar_blocks),...rules.values()]) {
     if ((b.task_id && !tasks.has(b.task_id)) || (b.domain_id && !domainIds.has(b.domain_id))) throw Error('Calendar link is missing. Keep linked tasks until detached.');
+    if(b.course_id&&!courseIds.has(b.course_id))throw Error('Calendar course is missing.');
   }
   const runs = new Set(live(records.import_runs).map(r => r.id));
-  const imported = new Set<UUID>();
+  const imported = new Set<string>();
   for (const k of records.import_keys) {
-    if (!runs.has(k.import_run_id) || !allTasks.has(k.entity_id) || imported.has(k.external_key)) throw Error('Invalid or duplicate import reference.');
+    const available=new Set([...allTasks,...records.roadmaps.map(r=>r.id),...records.study_modules.map(r=>r.id),...records.study_topics.map(r=>r.id),...records.semesters.map(r=>r.id),...records.courses.map(r=>r.id),...records.assessments.map(r=>r.id)]);
+    if (!runs.has(k.import_run_id) || !available.has(k.entity_id) || imported.has(`${k.source_kind}/${k.entity_type}/${k.external_key}`)) throw Error('Invalid or duplicate import reference.');
     imported.add(k.external_key);
   }
 }
@@ -119,7 +148,7 @@ export async function previewRestore(json: string): Promise<Backup> {
     const count = Object.values(raw.records).reduce((sum: number, rows: unknown) => sum + (Array.isArray(rows) ? rows.length : 0),0);
     if (count > recordLimit) throw Error('Backup exceeds 50,000 records.');
   }
-  const result = z.union([envelope,envelope.extend({schemaVersion:z.literal(1),records:legacy})]).safeParse(raw);
+  const result = z.union([envelope,envelope.extend({schemaVersion:z.literal(2),records:phase3}),envelope.extend({schemaVersion:z.literal(1),records:legacy})]).safeParse(raw);
   if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1 or v2 export.');
   const { checksum, ...payload } = result.data;
   if (checksum !== await digest(payload)) throw Error('Checksum mismatch. Choose an intact backup.');

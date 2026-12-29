@@ -40,6 +40,16 @@ it('subtracts fixed intervals with adjacency and flags overlapping fixed input',
   expect(schedule(data,{first:'2027-03-08',days:1,now:instant.parse('2027-03-08T11:00:00Z'),replan:true}).warnings.length).toBeGreaterThan(0);
 });
 
+it('rejects local-time gaps and overlaps when creating protected availability',()=>{
+  const {data}=fixture();
+  const windows=data.records.availability_windows;
+  const spring=Temporal.PlainDate.from('2027-03-14');
+  expect(()=>spring.toPlainDateTime('02:30').toZonedDateTime(data.workspace.timezone,{disambiguation:'reject'})).toThrow();
+  const fall=Temporal.PlainDate.from('2027-11-07');
+  expect(()=>fall.toPlainDateTime('01:30').toZonedDateTime(data.workspace.timezone,{disambiguation:'reject'})).toThrow();
+  expect(windows).toHaveLength(1);
+});
+
 it('expands weekly series in local wall time across DST and applies exceptions',()=>{
   const {data}=fixture();
   const series=row(data,'recurrence_rules',{title:'Morning',timezone:'America/New_York',dtstart_local:'2027-03-13T02:30',duration_min:30,rule:'FREQ=DAILY;COUNT=4',kind:'fixed',domain_id:null,course_id:null,task_id:null,until_date:null});
@@ -49,6 +59,23 @@ it('expands weekly series in local wall time across DST and applies exceptions',
   expect(result.map(e=>e.block.start_at)).toEqual(['2027-03-13T07:30:00.000Z','2027-03-16T06:30:00.000Z','2027-03-17T06:30:00.000Z']);
   expect(()=>parseRule('FREQ=DAILY')).not.toThrow();
   expect(()=>parseRule('FREQ=YEARLY')).toThrow();
+});
+
+it('keeps a timed recurrence continuous across midnight and reports impossible capacity',async()=>{
+  const {data,repo}=fixture();
+  const overnight=row(data,'recurrence_rules',{title:'Overnight',timezone:'America/New_York',dtstart_local:'2027-03-08T23:30',duration_min:120,rule:'FREQ=DAILY;COUNT=1',kind:'fixed',domain_id:null,course_id:null,task_id:null,until_date:null});
+  data.records.recurrence_rules=[overnight];
+  const list=events(data,Temporal.Instant.from('2027-03-09T00:00Z').epochMilliseconds,Temporal.Instant.from('2027-03-10T00:00Z').epochMilliseconds);
+  expect(list).toHaveLength(1);
+  expect((list[0]!.end-list[0]!.start)/60000).toBe(120);
+  repo.close();
+  const {data:small,repo:smallRepo}=fixture();
+  small.records.availability_windows=[{...columns(small.workspace.id),label:'Short',weekdays:[1],start_local:'09:00',end_local:'10:00',start_date:null,end_date:null,is_protected:false}];
+  const task={...blankTask('Too much'),status:'todo' as const,estimated_min:120};
+  small.records.tasks=[row(small,'tasks',task)];
+  const planned=schedule(small,{first:'2027-03-08',days:1,now:instant.parse('2027-03-08T12:00:00Z'),replan:true});
+  expect(planned.unscheduled[0]?.reason).toBe('Insufficient capacity');
+  smallRepo.close();
 });
 
 it('prioritizes feasible work, explains missing estimate and keeps unselected plan items unchanged',async()=>{
@@ -72,6 +99,10 @@ it('prioritizes feasible work, explains missing estimate and keeps unselected pl
   const fresh=await repo.snapshot();
   await writeTask(repo,fresh,fresh.records.tasks[0]!,{...blankTask('Changed'),status:'todo',estimated_min:45,due_date:localDate.parse('2027-03-08')});
   await expect(applyPlan(repo,stale,stale.changes.map(c=>c.task.id))).rejects.toThrow(/changed/i);
+  const latest=proposal(await repo.snapshot(),{first:'2027-03-08',days:1,now:at,replan:true});
+  const undoAfterIntervention=await applyPlan(repo,latest,latest.changes.map(c=>c.task.id));
+  await writeTask(repo,await repo.snapshot(),undefined,blankTask('Unrelated edit'));
+  await expect(undoAfterIntervention()).rejects.toThrow(/another change/i);
   repo.close();
 });
 

@@ -33,6 +33,9 @@ export class LocalRepository implements Repository {
     this.db.version(2).stores({ import_runs: 'id,source_checksum', import_keys: 'id,&[source_kind+external_key+entity_type]' });
     this.db.version(3).stores({plan_changes:'id,proposal_id',focus_sessions:'id,started_at,status',roadmaps:'id',study_modules:'id,roadmap_id',study_topics:'id,module_id',
       recurrence_exceptions:'id,rule_id,[rule_id+occurrence_key]',calendar_blocks:'id,start_at,start_date,task_id,rule_id'});
+    this.db.version(4).stores({topic_prerequisites:'id,topic_id,prerequisite_topic_id,[topic_id+prerequisite_topic_id]',study_attempts:'id,topic_id,occurred_at,kind',
+      mock_tests:'id,kind,occurred_at',semesters:'id,start_date,end_date',courses:'id,semester_id,code',attendance:'id,course_id,occurred_on,status',assessments:'id,course_id,due_at,due_date,task_id',
+      study_modules:'id,roadmap_id,source_key',study_topics:'id,module_id,source_key,status,next_review',import_runs:'id,source_checksum,source_kind',import_keys:'id,&[source_kind+external_key+entity_type]'});
     this.revisions = this.db.table('revisions');
     this.workspaces = this.db.table('workspaces');
   }

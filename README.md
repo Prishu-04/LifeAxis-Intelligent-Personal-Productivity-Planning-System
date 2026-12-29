@@ -274,7 +274,7 @@ pnpm test:db
 
 The test strategy includes scheduling constraint tests, database integrity, offline recovery, synchronization conflicts, access isolation, responsive design, accessibility and end-to-end workflows. Use synthetic fixtures; do not put real personal records into test data.
 
-The Phase 02 local gate passed on Windows on 29 December 2026. The Phase 03 local gate covers lint, type checking, unit and integration tests, contract checks, production build and Chromium checks across five widths, including offline calendar and focus workflows. Hosted CI and physical-device installation remain unverified. Refer to [Testing](TESTING.md) for the full quality plan.
+The Phase 02 local gate passed on Windows on 29 December 2026. The Phase 03 local gate covers lint, type checking, 23 unit and integration tests, contract checks, production build and 35 Chromium checks across five widths, including offline calendar, recurrence and focus workflows. Hosted CI and physical-device installation remain unverified. Refer to [Testing](TESTING.md) for the full quality plan.
 
 ## Privacy and Security
 

@@ -97,12 +97,16 @@ test('backup validation, new workspace restore and switching to the original',as
   await expect(page.getByText('Original',{exact:true})).toBeVisible();
 });
 
-test('offline calendar form, recurrence exceptions, planning review and focus recovery',async ({page,context})=>{
+test('offline calendar form, recurrence exceptions, planning review and focus recovery',async ({page,context,viewport})=>{
   await onboard(page);
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
   await context.setOffline(true);
-  await page.goto('/calendar');
+  await page.goto('/today');
+  if(viewport && viewport.width<768) await page.getByRole('button',{name:'More'}).click();
+  else if(viewport && viewport.width<1024) await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('link',{name:'Calendar',exact:true}).last().click();
+  await expect(page).toHaveURL(/\/calendar$/);
   await page.getByRole('button',{name:'Add event'}).click();
   await page.getByLabel('Event title').fill('Protected seminar');
   await page.getByLabel('Kind').selectOption('fixed');
@@ -118,7 +122,8 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await page.getByRole('button',{name:'Save event'}).click();
   const series=page.locator('.fc-event').filter({hasText:'Daily series'});
   await expect(series).toHaveCount(3);
-  await series.first().click();
+  await series.first().focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByLabel('Apply edit to')).toHaveValue('one');
   await page.getByRole('button',{name:'Skip occurrence'}).click();
   await expect(series).toHaveCount(2);

@@ -12,6 +12,8 @@ import { dueLabel, statusText, TaskList } from './tasks';
 import { Calendar } from './calendar';
 import { Focus } from './focus';
 import { Scheduler } from './scheduler';
+import { Study } from './study';
+import { University } from './university';
 
 function TaskPage() {
   const {local,edit} = useContext(WorkspaceContext)!;
@@ -42,6 +44,8 @@ export function Workspace({ title }: { title: string }) {
   if (title==='Tasks') return <TaskPage />;
   if (title==='Calendar') return <Calendar />;
   if (title==='Focus') return <Focus local={local}/>;
+  if (title==='Study') return <Study local={local} current={current}/>;
+  if (title==='University') return <University local={local} current={current}/>;
   if (title!=='Today') return <Card><PageHeader title={title} /><EmptyState>{title==='Onboarding' ? 'Your workspace is already set up.' : 'This module is unavailable.'}</EmptyState><Link href="/today">Return to Today</Link></Card>;
   const {today,blocks,minutes} = daySummary(local.state,current);
   const top = tasks.filter(t => t.top_date===today && t.status!=='archived').sort((a,b) => Number(a.top_rank)-Number(b.top_rank));

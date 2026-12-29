@@ -8,6 +8,7 @@ export const enums = {
   energy: z.enum(['low', 'normal', 'high']),
   planner_mode: z.enum(['normal', 'exam', 'placement', 'research']),
   topic_status: z.enum(['not_started', 'learning', 'practising', 'mastered', 'revision']),
+  attempt_kind:z.enum(['gate_da','gate_cs','aptitude','dsa']),
   attempt_result: z.enum(['unsolved', 'attempted', 'solved', 'reviewed']),
   attendance_status: z.enum(['present', 'absent', 'excused']),
   focus_status: z.enum(['running', 'paused', 'completed', 'abandoned']),
