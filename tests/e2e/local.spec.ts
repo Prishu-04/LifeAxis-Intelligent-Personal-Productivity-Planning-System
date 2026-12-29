@@ -65,7 +65,7 @@ test('backup validation, new workspace restore and switching to the original',as
   await expect(page.getByText(/Confirm the date/)).toBeVisible();
   await expect(page.getByLabel('Due date')).toHaveValue('');
   await page.getByRole('button',{name:'Save task'}).click();
-  await expect(page.getByRole('button',{name:/Practice at 6/})).toBeVisible();
+  await expect(page.locator('.task-body').filter({hasText:'Practice at 6'})).toBeVisible();
   await page.goto('/settings');
   await page.getByLabel('Workspace name').fill('Original');
   await page.getByText('Availability & protected time').click();
@@ -90,7 +90,7 @@ test('backup validation, new workspace restore and switching to the original',as
   await expect(page.getByText(/Restore preview/)).toBeVisible();
   await page.getByRole('button',{name:'Restore as new workspace'}).click();
   await expect(page.getByText('Original (restored)',{exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:/Practice at 6/})).toBeVisible();
+  await expect(page.locator('.task-body').filter({hasText:'Practice at 6'})).toBeVisible();
   await page.goto('/settings');
   const picker = page.getByLabel('Switch workspace');
   await picker.selectOption({value:await picker.locator('option').filter({hasText:/Original ·/}).getAttribute('value') ?? ''});
@@ -112,7 +112,7 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await page.reload();
   await expect(page.getByText('Protected seminar',{exact:true})).toBeVisible();
   await page.goto('/planning');
-  await page.getByRole('button',{name:'Preview day or week'}).click();
+  await page.getByRole('button',{name:'Preview plan'}).click();
   await expect(page.getByRole('heading',{name:'Review proposed plan'})).toBeVisible();
   await expect(page.getByText('Missing estimate')).toHaveCount(0);
   await page.getByRole('button',{name:'Close'}).click();
@@ -121,6 +121,7 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await page.getByRole('button',{name:'Start focus'}).click();
   await expect(page.getByRole('timer')).toBeVisible();
   await page.getByRole('button',{name:'Pause'}).click();
+  await expect(page.getByRole('button',{name:'Resume'})).toBeVisible();
   await page.reload();
   await expect(page.getByText(/paused · 25 min target/)).toBeVisible();
   await page.getByRole('button',{name:'Resume'}).click();

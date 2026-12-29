@@ -13,8 +13,8 @@ import type { Task } from '../../domain/entities';
 
 const short=(s:string)=>new Date(s).toLocaleString(undefined,{hour:'numeric',minute:'2-digit'});
 function label(task:Task) {return `${task.title} · ${task.estimated_min??'?'} min`;}
-function Review({local,current,close}:{local:Local;current:Instant;close:()=>void}) {
-  const input={first:dateAt(current,local.state.workspace.timezone),days:local.state.workspace.settings.scheduling_horizon_days,now:current,replan:true};
+function Review({local,current,days,close}:{local:Local;current:Instant;days:number;close:()=>void}) {
+  const input={first:dateAt(current,local.state.workspace.timezone),days,now:current,replan:true};
   const plan=useMemo(()=>proposal(local.state,input),[local.state,current]);
   const [selected,choose]=useState<Set<UUID>>(()=>new Set(plan.changes.map(c=>c.task.id)));
   const [error,fail]=useState(''),[busy,wait]=useState(false);
