@@ -67,7 +67,7 @@ The full scope is prioritized in [Project Requirements](PROJECT_REQUIREMENTS.md)
 
 The proposed scheduling engine separates **fixed commitments** from **flexible tasks** and calculates feasible time windows before generating a plan.
 
-~~~mermaid
+```mermaid
 flowchart TD
     A[Capture tasks and commitments] --> B[Validate inputs and estimate effort]
     B --> C[Identify fixed and protected time]
@@ -80,7 +80,7 @@ flowchart TD
     H -->|No| J[Adjust preferences or tasks]
     J --> D
     I --> K[Track actual work and review]
-~~~
+```
 
 Energy modes and exam, placement or research modes adjust discretionary workload; they do not automatically move fixed events or sacrifice protected rest. Task completion does not automatically imply academic mastery.
 
@@ -108,7 +108,7 @@ The following stack is proposed; compatible stable dependency versions will be s
 
 LifeAxis follows a modular, local-first architecture with clearly defined feature and data boundaries.
 
-~~~mermaid
+```mermaid
 flowchart LR
     U[Web / installed PWA] --> UI[Next.js + React]
     UI --> A[Feature application services]
@@ -121,7 +121,7 @@ flowchart LR
     API --> AI[Optional AI provider]
     API --> INT[Optional read-only integrations]
     A --> X[Local backup and import/export]
-~~~
+```
 
 Core operations use local repositories and do not depend on remote API availability. Optional cloud synchronization will use authenticated, user-scoped transactions, version checks, idempotent mutation receipts and explicit conflict handling.
 
@@ -133,7 +133,7 @@ See [Architecture](ARCHITECTURE.md), [Database Schema](DATABASE_SCHEMA.md) and [
 
 The planned repository layout is shown below. At the documentation stage, only the specification files exist; application directories will be created during implementation.
 
-~~~text
+```text
 life-axis/
 ├── README.md
 ├── AGENTS.md
@@ -165,7 +165,7 @@ life-axis/
 ├── .github/workflows/      # Continuous integration
 ├── .env.example
 └── package.json
-~~~
+```
 
 The original detailed specifications use the working title **Pratyaksh OS 2027**. LifeAxis is the proposed repository and product name for the same project.
 
@@ -185,17 +185,17 @@ Prerequisites: Git, the Node.js and pnpm versions pinned by Phase 00, and an acc
 
 Once the scaffold, lockfile, scripts and environment template exist, use:
 
-~~~bash
+```bash
 pnpm install --frozen-lockfile
 cp .env.example .env.local
 pnpm dev
-~~~
+```
 
 On Windows PowerShell, use the equivalent copy command:
 
-~~~powershell
+```powershell
 Copy-Item .env.example .env.local
-~~~
+```
 
 Open the local URL printed by the development server.
 
@@ -220,17 +220,29 @@ The full configuration list and deployment steps are in [Deployment](DEPLOYMENT.
 Every phase is currently **planned** and must pass its own completion gate before the next phase begins.
 
 - [ ] Phase 00 — Repository foundation and tooling
+
 - [ ] Phase 01 — Responsive UI, original design system and navigation
+
 - [ ] Phase 02 — Local persistence, task management and Today dashboard
+
 - [ ] Phase 03 — Calendar, constraint-aware scheduler and focus timer
+
 - [ ] Phase 04 — Study roadmaps, GATE/DSA and university management
+
 - [ ] Phase 05 — Research, career, projects and goal management
+
 - [ ] Phase 06 — Adaptive modes, habits, fitness and journal
+
 - [ ] Phase 07 — Analytics, search, reminders and offline hardening
+
 - [ ] Phase 08 — Optional authentication and cloud synchronization
+
 - [ ] Phase 09 — Optional manual finance and travel modules
+
 - [ ] Phase 10 — Optional AI assistant and read-only integrations
+
 - [ ] Phase 11 — Security, accessibility, testing and release readiness
+
 - [ ] Phase 12 — Approved deployment and personal onboarding
 
 Phase 07 is the planned local-first core release checkpoint; the following phases add optional cloud and advanced features.
@@ -245,7 +257,6 @@ Phase 07 is the planned local-first core release checkpoint; the following phase
 | [Database Schema](DATABASE_SCHEMA.md) | Data model, ER diagram, constraints and migrations |
 | [API Documentation](API_DOCUMENTATION.md) | Local repository contracts, server endpoints and sync protocol |
 | [Agent Instructions](AGENTS.md) | Engineering conventions, agent workflow and AI assistant safeguards |
-| [Phase-by-Phase Prompts](PHASE_BY_PHASE_PROMPTS.md) | Thirteen sequential implementation prompts |
 | [Testing](TESTING.md) | Quality assurance, tests and release gates |
 | [Security](SECURITY.md) | Threat model, privacy controls and recovery |
 | [Deployment](DEPLOYMENT.md) | Environment setup, release and maintenance runbook |
@@ -256,20 +267,20 @@ The documents collectively define the proposed implementation. Resolve inconsist
 
 After implementation of the relevant scripts, run the following checks before declaring a phase complete:
 
-~~~bash
+```bash
 pnpm lint
 pnpm typecheck
 pnpm test
 pnpm check:contracts
 pnpm test:e2e
 pnpm build
-~~~
+```
 
 Cloud database tests will be added during the synchronization phase:
 
-~~~bash
+```bash
 pnpm test:db
-~~~
+```
 
 The test strategy includes scheduling constraint tests, database integrity, offline recovery, synchronization conflicts, access isolation, responsive design, accessibility and end-to-end workflows. Use synthetic fixtures; do not put real personal records into test data.
 
