@@ -6,7 +6,7 @@
 
 LifeAxis is a proposed local-first Progressive Web App (PWA) that brings daily planning, academic learning, research, career development and personal goals into a single workspace. It is designed to help users build realistic schedules, protect important commitments and measure meaningful progress—not merely check off tasks.
 
-> **Project status:** Specification complete; implementation planned. The features, architecture and technology choices below describe the intended product. The application has not yet been built, deployed or tested.
+> **Project status** — Phase 00 adds the development shell and public health check. Planner features remain planned. No deployment or personal data is required.
 
 ---
 
@@ -86,7 +86,7 @@ Energy modes and exam, placement or research modes adjust discretionary workload
 
 ## Technology Stack
 
-The following stack is proposed; compatible stable dependency versions will be selected and pinned during Phase 00.
+The table describes the target stack. See `package.json` and `pnpm-lock.yaml` for the installed foundation.
 
 | Layer | Technology |
 | --- | --- |
@@ -131,7 +131,7 @@ See [Architecture](ARCHITECTURE.md), [Database Schema](DATABASE_SCHEMA.md) and [
 
 ## Project Structure
 
-The planned repository layout is shown below. At the documentation stage, only the specification files exist; application directories will be created during implementation.
+The target layout is shown below. Phase 00 reserves directories for later features.
 
 ```text
 life-axis/
@@ -171,33 +171,16 @@ The original detailed specifications use the working title **Pratyaksh OS 2027**
 
 ## Getting Started
 
-### Current stage: implementation planning
+### Local development
 
-1. Create or open the authorized GitHub repository named **life-axis**.
-2. Place this README and the ten specification documents in the repository root.
-3. Read [AGENTS.md](AGENTS.md) for implementation standards.
-4. Start with **Phase 00** in the [Phase-by-Phase Prompts](PHASE_BY_PHASE_PROMPTS.md).
-5. Review the completion checks before starting each subsequent phase.
-
-### Local development (after Phase 00)
-
-Prerequisites: Git, the Node.js and pnpm versions pinned by Phase 00, and an accessible local browser. Supabase and AI credentials are not required for the initial local-only build.
-
-Once the scaffold, lockfile, scripts and environment template exist, use:
+Use Git, Node.js 24.21.0 (`.node-version`) and pnpm 12.31.0 (`packageManager`). Run these commands at the repository root. If pnpm is unavailable, prefix each pnpm command with `corepack` (`corepack.cmd` in Windows PowerShell). No environment file or credentials are needed. The optional `.env.example` contains placeholders only.
 
 ```bash
 pnpm install --frozen-lockfile
-cp .env.example .env.local
 pnpm dev
 ```
 
-On Windows PowerShell, use the equivalent copy command:
-
-```powershell
-Copy-Item .env.example .env.local
-```
-
-Open the local URL printed by the development server.
+Open the local URL printed by Next.js. `/` shows the scaffold and `/api/v1/health` returns a minimal JSON response. Keep private files outside the checkout. Read [AGENTS.md](AGENTS.md) before changes. The phase prompts and diagram assets are local references excluded by the existing Git rules.
 
 ### Environment configuration
 
@@ -217,9 +200,9 @@ The full configuration list and deployment steps are in [Deployment](DEPLOYMENT.
 
 ## Development Roadmap
 
-Every phase is currently **planned** and must pass its own completion gate before the next phase begins.
+Each phase has its own completion gate and review.
 
-- [ ] Phase 00 — Repository foundation and tooling
+- [x] Phase 00 — Repository foundation and tooling
 
 - [ ] Phase 01 — Responsive UI, original design system and navigation
 
@@ -265,15 +248,15 @@ The documents collectively define the proposed implementation. Resolve inconsist
 
 ## Testing and Quality
 
-After implementation of the relevant scripts, run the following checks before declaring a phase complete:
+Install Chromium once with `pnpm exec playwright install chromium` (add `--with-deps` on Linux CI). Build before running Playwright. It starts the production server on `127.0.0.1:3197` and checks the shell and health route at desktop, tablet and mobile widths.
 
 ```bash
 pnpm lint
 pnpm typecheck
 pnpm test
 pnpm check:contracts
-pnpm test:e2e
 pnpm build
+pnpm test:e2e
 ```
 
 Cloud database tests will be added during the synchronization phase:
@@ -284,7 +267,7 @@ pnpm test:db
 
 The test strategy includes scheduling constraint tests, database integrity, offline recovery, synchronization conflicts, access isolation, responsive design, accessibility and end-to-end workflows. Use synthetic fixtures; do not put real personal records into test data.
 
-No test results are claimed until the applicable checks have actually been executed. Refer to [Testing](TESTING.md) for the full quality plan.
+The Phase 00 local gate passed on Windows on 29 December 2026. It covered a clean frozen install, lint, type checking, 11 unit tests, contract checks, production build and six Chromium checks. Hosted CI remains unverified. Refer to [Testing](TESTING.md) for the full quality plan.
 
 ## Privacy and Security
 

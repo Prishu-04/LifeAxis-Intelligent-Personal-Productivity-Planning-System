@@ -1,6 +1,6 @@
 # LifeAxis — System & Software Architecture
 
-Version 1.1 | Proposed, not implemented | Companion: PROJECT_REQUIREMENTS.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, SECURITY.md
+Version 1.1 | Phase 00 foundation implemented, feature architecture proposed | Companion: PROJECT_REQUIREMENTS.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, SECURITY.md
 
 > LifeAxis (repository: `life-axis`) is the project name for the original 2027 personal planner specification. Diagram images are original static PNGs for Markdown-viewer compatibility; explanatory text remains authoritative. Keep `assets/lifeaxis-diagrams/` alongside this document.
 
@@ -205,3 +205,15 @@ Use an installable service worker build method compatible with selected Next ver
 ## 9. Quality attributes and ADRs
 
 Decision log to maintain in this file: date, decision, alternatives, evidence, impact, follow-up. Revisit local-first sync if user needs multiple devices immediately; prioritize deterministic engine and recoverable local persistence. Performance: lazy-load routes/calendar/charts, virtualize long topic lists, query indexes, small bundles; measure against TESTING.md. Reliability: outbox limits, backoff, explicit conflicts, backups; service worker update prompt if migration risk. Privacy: no default telemetry, sensitive data isolated, user-scoped server operations. Production rollout stages separate from development; deployment spec is authoritative.
+
+### ADR 001 — Phase 00 runtime and tooling, 2026-12-29
+
+Use LifeAxis for the application name and retain the original specification titles. Pin Node 24.21.0 for local development and CI, with `24.x` in engines because [Vercel selects a major version](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions). Use Corepack with pnpm 12.31.0, [Next.js App Router](https://nextjs.org/docs/app/getting-started/installation), React 19 and [Tailwind via PostCSS](https://tailwindcss.com/docs/installation/framework-guides/nextjs). Review pins and hosting support again before release.
+
+Use [the standalone Next.js ESLint plugin](https://nextjs.org/docs/app/api-reference/config/eslint) with ESLint 10 and typescript-eslint 8.77.0. The bundled preset includes plugins requiring ESLint 9, which is deprecated. TypeScript 6.0.3 fits the parser peer range below 6.1. The selected lint setup omits the preset's React and JSX accessibility plugins. Recheck compatible hooks and accessibility rules during Phase 01 alongside browser QA.
+
+### ADR 002 — Phase 00 contract boundaries, 2026-12-29
+
+Start with all documented enums, strict common columns and `domains` as the first complete row shape. Extend the typed registry alongside each feature and its validators. Avoid permissive placeholders for future entities. Inject clocks, calendar context and UUID generation into domain consumers. Keep the repository workspace-scoped. Phase 02 adds adapters, transaction checks and persistence.
+
+Only `/` and `GET /api/v1/health` are exposed. Test the compiled shell using Playwright after `pnpm build`. CI checks the enum table, implemented route inventory and absence of premature SQL migrations using tracked files. Expand contract coverage and generate OpenAPI from route schemas as the API grows. Keep optional providers unconfigured.
