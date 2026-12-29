@@ -146,3 +146,38 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await page.reload();
   await expect(page.getByText(/Unlinked focus/)).toBeVisible();
 });
+
+test('study evidence gates mastery and university import preserves explicit attendance denominator',async ({page})=>{
+  await onboard(page);
+  await page.goto('/study');
+  await page.getByLabel('Study or university source file').setInputFiles({name:'synthetic.csv',mimeType:'text/csv',buffer:Buffer.from('domain,module,topic,source_key\nSynthetic,Module,Linear algebra,fixture/la')});
+  await expect(page.getByRole('dialog',{name:'Review source import'})).toBeVisible();
+  const recovery=page.waitForEvent('download');
+  await page.getByRole('link',{name:'Download recovery snapshot'}).click();
+  await expect(recovery).resolves.toBeTruthy();
+  await page.getByRole('button',{name:'Import new records'}).click();
+  await expect(page.getByRole('button',{name:/Linear algebra/})).toBeVisible();
+  await page.getByRole('button',{name:/Linear algebra/}).click();
+  await page.getByLabel('Learning status').selectOption('mastered');
+  await page.getByLabel('Evidence / reflection').fill('I can independently derive the method, explain its assumptions, and solve a novel example.');
+  await page.getByRole('button',{name:'Save topic'}).click();
+  await expect(page.getByRole('alert')).toContainText('Mastery requires');
+  await page.getByRole('button',{name:'Log attempt'}).click();
+  await page.getByLabel('Source (paper, PYQ, lesson or platform)').fill('Synthetic independent problem');
+  await page.getByLabel('Track').selectOption('dsa');
+  await page.getByLabel('Result').selectOption('solved');
+  await page.getByLabel('Time and space complexity').fill('O(n) time, O(1) space');
+  await page.getByLabel('Independent attempt notes (required for mastery evidence)').fill('I derived the solution independently, checked edge cases, and explained time and space complexity.');
+  await page.getByRole('button',{name:'Save attempt'}).click();
+  await page.getByRole('button',{name:'Save topic'}).click();
+  await expect(page.getByText('Mastered',{exact:false})).toBeVisible();
+
+  await page.goto('/university');
+  await page.getByLabel('Study or university source file').setInputFiles({name:'synthetic-university.csv',mimeType:'text/csv',buffer:Buffer.from('semester_title,academic_year,term,semester_start,semester_end,course_code,course_title,room\nSynthetic semester,2027,Term 1,2027-01-01,2027-06-30,CSE101,Foundations,R1')});
+  await page.getByRole('link',{name:'Download recovery snapshot'}).click();
+  await page.getByRole('button',{name:'Import new records'}).click();
+  await expect(page.getByText('CSE101 · Foundations',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Present'}).click();
+  await page.getByRole('button',{name:'Excused'}).click();
+  await expect(page.getByText(/Attendance 100% \(1\/1 sessions\)/)).toBeVisible();
+});
