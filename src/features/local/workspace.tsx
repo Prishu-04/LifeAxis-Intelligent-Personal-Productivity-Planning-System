@@ -36,7 +36,7 @@ function TaskPage() {
     </div><TaskList local={local} tasks={visible} edit={edit} empty={status==='trash' ? 'Trash is empty.' : 'No matching tasks. Add a task or change the filters.'} /></Card></>;
 }
 
-export function Workspace({ title }: { title: string }) {
+export function Workspace({ title,detail }: { title: string;detail?:string }) {
   const { local, current, tasks, edit, light, changeTheme } = useContext(WorkspaceContext)!;
   const { workspace } = local.state;
   const zone = workspace.timezone;
@@ -44,7 +44,7 @@ export function Workspace({ title }: { title: string }) {
   if (title==='Tasks') return <TaskPage />;
   if (title==='Calendar') return <Calendar />;
   if (title==='Focus') return <Focus local={local}/>;
-  if (title==='Study') return <Study local={local} current={current}/>;
+  if (title==='Study'||title==='Study roadmap') return <Study local={local} current={current} detail={detail}/>;
   if (title==='University') return <University local={local} current={current}/>;
   if (title!=='Today') return <Card><PageHeader title={title} /><EmptyState>{title==='Onboarding' ? 'Your workspace is already set up.' : 'This module is unavailable.'}</EmptyState><Link href="/today">Return to Today</Link></Card>;
   const {today,blocks,minutes} = daySummary(local.state,current);
@@ -77,7 +77,7 @@ export function Workspace({ title }: { title: string }) {
           {free && <Button variant="secondary" onClick={() => edit(undefined,free)}><Plus />Add priority</Button>}</Card>
         <div className="stack">{timeline}<Scheduler compact/></div>
         <Card><SectionHeader title="Upcoming deadlines" />{due.length ? due.slice(0,5).map(t => <button key={t.id} className="deadline w-full text-left" onClick={() => edit(t)}><Flag /><b>{t.title}</b><span>{dueLabel(t,zone)}</span></button>) : <EmptyState>No open deadlines.</EmptyState>}</Card>
-        <Card><h2><BookOpen /> Study roadmaps</h2><EmptyState>Study tracking is unavailable.</EmptyState></Card>
+         <Card><SectionHeader title="Study progress"><Link href="/study">Open Study <ArrowRight/></Link></SectionHeader><p>{local.state.records.study_topics.filter(t=>t.status!=='not_started'&&!t.deleted_at).length} topics in progress · {local.state.records.study_topics.filter(t=>t.status==='mastered'&&!t.deleted_at).length} independently mastered</p></Card>
         <Focus local={local} compact/>
       </div></>
   </>;

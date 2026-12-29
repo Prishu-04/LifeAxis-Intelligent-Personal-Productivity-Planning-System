@@ -55,13 +55,21 @@ export function parseStudySource(filename:string,content:string):Source {
     const rows=parseCSV(content);
     const grouped=new Map<string,Map<string,Array<Record<string,string>>>>();
     for(const row of rows) {
-      const domain=row.domain||row.roadmap||'Imported study';const module=row.module||'Imported module';
+      const domain=row.domain||row.roadmap||'Imported study';const moduleName=row.module||'Imported module';
       if(!row.topic&&!row.title)continue;
-      const modules=grouped.get(domain)??new Map();grouped.set(domain,modules);
-      const topics=modules.get(module)??[];modules.set(module,topics);
+      const groups=grouped.get(domain)??new Map();grouped.set(domain,groups);
+      const topics=groups.get(moduleName)??[];groups.set(moduleName,topics);
       topics.push({title:row.topic||row.title||'',source_key:row.source_key||`csv/${row.__row}`,status:row.status||'not_started',start_date:row.start_date||row.date||'',end_date:row.end_date||'',next_review:row.next_review||'',duration_min:row.duration_min||'',description:row.description||''});
     }
-    const roadmaps=[...grouped].map(([title,modules])=>({title,source_key:`csv/roadmap/${title}`,modules:[...modules].map(([module,topics])=>({title:module,source_key:`csv/module/${title}/${module}`,topics:topics.map(t=>({title:t.title,source_key:t.source_key,status:t.status,...(t.start_date?{start_date:t.start_date}:{}),...(t.end_date?{end_date:t.end_date}:{}),...(t.next_review?{next_review:t.next_review}:{}),...(t.duration_min?{duration_min:Number(t.duration_min)}:{}),...(t.description?{description:t.description}:{})}))})))}));
+    const roadmaps=[...grouped].map(([title,groups])=>({
+      title,source_key:`csv/roadmap/${title}`,
+      modules:[...groups].map(([moduleName,topics])=>({
+        title:moduleName,source_key:`csv/module/${title}/${moduleName}`,
+        topics:topics.map(t=>({title:t.title,source_key:t.source_key,status:t.status,
+          ...(t.start_date?{start_date:t.start_date}:{}),...(t.end_date?{end_date:t.end_date}:{}),
+          ...(t.next_review?{next_review:t.next_review}:{}),...(t.duration_min?{duration_min:Number(t.duration_min)}:{}),...(t.description?{description:t.description}:{})})),
+      })),
+    }));
     return sourceSchema.parse({version:1,kind:'study',roadmaps});
   }
   if(ext!=='html'&&ext!=='htm')throw Error('Choose a JSON, CSV or HTML source.');

@@ -1,7 +1,6 @@
 import { exportBackup } from '../../domain/archive';
 import { sourceSchema,type Source } from '../../domain/study-import';
 import type { Mutation } from '../../domain/ports';
-import type { EntityMap,RecordType } from '../../domain/entities';
 import type { UUID } from '../../domain/ids';
 import type { LocalRepository,State } from '../../lib/repository';
 import { batch,base } from './planning';
@@ -63,16 +62,16 @@ export async function previewImport(repo:LocalRepository,filename:string,checksu
   return {source,checksum,filename,recovery:backup,revision:revision(state),counts,duplicates,errors:[],};
 }
 export async function commitImport(repo:LocalRepository,draft:ImportDraft) {
-  const id=newId();
   return repo.transact(s=>{
     if(revision(s)!==draft.revision)throw Error('Workspace changed after preview. Reload and review the import again.');
     const source=sourceSchema.parse(draft.source),values=records(source),known=existingMap(s);
     const runId=newId(),mapping=new Map<string,UUID>(),ops:Mutation[]=[];
     for(const row of values) {
-      const key=keyOf(row.kind,row.key);const old=known.get(key);
+      const key=keyOf(row.kind,row.key);const old=mapping.get(key)??known.get(key);
       if(old){mapping.set(key,old);continue;}
       const columnsFor=columns(s.workspace.id),recordId=columnsFor.id;
       mapping.set(key,recordId);
+      known.set(key,recordId);
       const fields={...row.fields,...(row.parent?row.kind==='study_modules'?{roadmap_id:''}:row.kind==='study_topics'?{module_id:''}:{semester_id:''}:{})} as Record<string,unknown>;
       if(row.kind==='study_modules')fields.roadmap_id=mapping.get(keyOf('roadmaps',row.parent!))??'';
       if(row.kind==='study_topics')fields.module_id=mapping.get(keyOf('study_modules',row.parent!))??'';
@@ -85,7 +84,10 @@ export async function commitImport(repo:LocalRepository,draft:ImportDraft) {
     const topicMap=new Map<string,UUID>();
     for(const r of values.filter(x=>x.kind==='study_topics'))topicMap.set(r.key,mapping.get(keyOf('study_topics',r.key))!);
     for(const r of source.kind==='study'?(source.roadmaps??[]):[]) for(const m of r.modules) for(const t of m.topics) {
-      const own=topicMap.get(t.source_key??'');
+      const topicIndex=m.topics.indexOf(t);
+      const moduleKey=m.source_key??`${r.source_key??`roadmap/${source.roadmaps?.indexOf(r)}/${r.title}`}/module/${r.modules.indexOf(m)}/${m.title}`;
+      const sourceKey=t.source_key??`${moduleKey}/topic/${topicIndex}/${t.title}`;
+      const own=topicMap.get(sourceKey);
       if(!own)continue;
       for(const prerequisite of t.prerequisites??[]) {
         const prior=topicMap.get(prerequisite);

@@ -26,7 +26,7 @@ export type Records = z.infer<typeof recordsSchema>;
 export const snapshotSchema = z.strictObject({ workspace: workspaceSchema, records: recordsSchema });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 const envelope = snapshotSchema.extend({
-  schemaVersion: z.literal(2), exportId: uuid, exportedAt: instant, checksum: z.string().regex(/^[a-f0-9]{64}$/),
+  schemaVersion: z.literal(3), exportId: uuid, exportedAt: instant, checksum: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export type Backup = z.infer<typeof envelope>;
 
@@ -102,7 +102,8 @@ export function validateLinks({ workspace, records }: Snapshot) {
   }
   for(const id of topics) visit(id);
   for(const attempt of live(records.study_attempts)) if(!topics.has(attempt.topic_id)) throw Error('Attempt topic is missing.');
-  for(const topic of topicRows.values()) if(topic.status==='mastered' && !live(records.study_attempts).some(a=>a.topic_id===topic.id&&a.independent&&['solved','reviewed'].includes(a.result)&&!!a.notes?.trim())) throw Error('Mastery needs an independent solved or reviewed attempt with evidence.');
+  for(const topic of topicRows.values()) if(topic.status==='mastered' && (!live(records.study_attempts).some(a=>a.topic_id===topic.id&&a.independent&&['solved','reviewed'].includes(a.result)&&!!a.notes?.trim()&&a.notes.trim().length>=30)
+    || (topic.evidence?.trim().length??0)<30 || (edges.get(topic.id)??[]).some(id=>topicRows.get(id)?.status!=='mastered'))) throw Error('Mastery needs completed prerequisites, reflection and independent solved or reviewed evidence.');
   if(live(records.semesters).some(s=>s.start_date>s.end_date)) throw Error('Invalid semester date range.');
   const semesterIds=new Set(live(records.semesters).map(s=>s.id));
   const courses=new Set(live(records.courses).map(c=>c.id));
@@ -118,10 +119,11 @@ export function validateLinks({ workspace, records }: Snapshot) {
   }
   const runs = new Set(live(records.import_runs).map(r => r.id));
   const imported = new Set<string>();
+  const available=new Set([...allTasks,...records.roadmaps.map(r=>r.id),...records.study_modules.map(r=>r.id),...records.study_topics.map(r=>r.id),...records.semesters.map(r=>r.id),...records.courses.map(r=>r.id),...records.assessments.map(r=>r.id)]);
   for (const k of records.import_keys) {
-    const available=new Set([...allTasks,...records.roadmaps.map(r=>r.id),...records.study_modules.map(r=>r.id),...records.study_topics.map(r=>r.id),...records.semesters.map(r=>r.id),...records.courses.map(r=>r.id),...records.assessments.map(r=>r.id)]);
-    if (!runs.has(k.import_run_id) || !available.has(k.entity_id) || imported.has(`${k.source_kind}/${k.entity_type}/${k.external_key}`)) throw Error('Invalid or duplicate import reference.');
-    imported.add(k.external_key);
+    const key=`${k.source_kind}/${k.entity_type}/${k.external_key}`;
+    if (!runs.has(k.import_run_id) || !available.has(k.entity_id) || imported.has(key)) throw Error('Invalid or duplicate import reference.');
+    imported.add(key);
   }
 }
 
@@ -132,7 +134,7 @@ async function digest(payload: object) {
 }
 
 export async function exportBackup(data: Snapshot, exportId: UUID, exportedAt: z.infer<typeof instant>) {
-  const payload = { ...snapshotSchema.parse(data), schemaVersion: 2 as const, exportId, exportedAt };
+  const payload = { ...snapshotSchema.parse(data), schemaVersion: 3 as const, exportId, exportedAt };
   validateLinks(payload);
   if (Object.values(payload.records).reduce((sum, rows) => sum+rows.length,0) > recordLimit) throw Error('Backup exceeds the 50,000 record restore limit.');
   const json = JSON.stringify({ ...payload, checksum: await digest(payload) });
@@ -148,11 +150,12 @@ export async function previewRestore(json: string): Promise<Backup> {
     const count = Object.values(raw.records).reduce((sum: number, rows: unknown) => sum + (Array.isArray(rows) ? rows.length : 0),0);
     if (count > recordLimit) throw Error('Backup exceeds 50,000 records.');
   }
-  const result = z.union([envelope,envelope.extend({schemaVersion:z.literal(2),records:phase3}),envelope.extend({schemaVersion:z.literal(1),records:legacy})]).safeParse(raw);
-  if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1 or v2 export.');
+  const v3=envelope.extend({schemaVersion:z.literal(3)});
+  const result = z.union([v3,envelope.extend({schemaVersion:z.literal(2),records:phase3}),envelope.extend({schemaVersion:z.literal(1),records:legacy})]).safeParse(raw);
+  if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1, v2 or v3 export.');
   const { checksum, ...payload } = result.data;
   if (checksum !== await digest(payload)) throw Error('Checksum mismatch. Choose an intact backup.');
-  const data=envelope.parse({...result.data,schemaVersion:2,records:{...emptyPlanning(),...payload.records}});
+  const data=v3.parse({...result.data,schemaVersion:3,records:{...emptyPlanning(),...payload.records}});
   validateLinks(data);
   return data;
 }
