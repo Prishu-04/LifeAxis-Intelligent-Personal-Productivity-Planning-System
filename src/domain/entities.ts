@@ -102,7 +102,8 @@ export const entitySchemas = {
   plan_changes:commonColumns.extend({proposal_id:uuid,applied_at:instant,undone_at:instant.nullable(),entries:z.array(z.strictObject({
     block_id:uuid,previous:blockFields.nullable(),next:blockFields.nullable(),result_version:z.int().positive(),
   })).min(1).max(500)}),
-  roadmaps:commonColumns.extend({domain_id:uuid,title,description:z.string().nullable(),start_date:localDate.nullable(),end_date:localDate.nullable(),source_key:z.string().nullable()}),
+  roadmaps:commonColumns.extend({domain_id:uuid,title,description:z.string().nullable(),start_date:localDate.nullable(),end_date:localDate.nullable(),source_key:z.string().nullable()})
+    .refine(r=>!r.start_date||!r.end_date||r.start_date<=r.end_date),
   study_modules:commonColumns.extend({roadmap_id:uuid,title,description:z.string().nullable(),sort_order:z.int(),start_date:localDate.nullable(),end_date:localDate.nullable()}),
   study_topics:commonColumns.extend({module_id:uuid,title,description:z.string().nullable(),sort_order:z.int(),status:enums.topic_status,difficulty:z.int().min(1).max(5).nullable(),
     estimated_min:z.int().positive().nullable(),target_start:localDate.nullable(),target_end:localDate.nullable(),next_review:localDate.nullable(),

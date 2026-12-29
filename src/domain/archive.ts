@@ -79,6 +79,7 @@ export function validateLinks({ workspace, records }: Snapshot) {
   if(new Set(dates).size!==dates.length) throw Error('Duplicate daily check-in.');
   const sessions=live(records.focus_sessions);
   if(sessions.filter(s=>!s.ended_at).length>1) throw Error('A focus session is already active.');
+  if(new Set(live(records.plan_changes).map(r=>r.proposal_id)).size!==live(records.plan_changes).length) throw Error('Duplicate plan proposal.');
   const roadmaps=new Set(live(records.roadmaps).map(r=>r.id));
   const modules=new Set(live(records.study_modules).map(m=>m.id));
   const topics=new Set(live(records.study_topics).map(t=>t.id));

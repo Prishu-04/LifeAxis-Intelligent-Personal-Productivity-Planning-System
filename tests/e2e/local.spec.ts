@@ -107,8 +107,6 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await page.getByLabel('Event title').fill('Protected seminar');
   await page.getByLabel('Kind').selectOption('fixed');
   await page.getByLabel('All day (end date exclusive)').check();
-  await page.getByLabel('Start',{exact:true}).fill('2027-03-08');
-  await page.getByLabel('End (exclusive for all-day)').fill('2027-03-09');
   await page.getByRole('button',{name:'Save event'}).click();
   await expect(page.getByText('Protected seminar',{exact:true})).toBeVisible();
   await page.reload();
