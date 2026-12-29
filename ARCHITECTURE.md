@@ -235,3 +235,11 @@ Local batches check expected revisions, write rows and revision records, then va
 Restore only into a new workspace. The original database is the recovery copy. Validate the strict v1 envelope, record shapes, checksum, workspace references, cycles and ranks before preview and again on confirmation. Keep child UUIDs within separate databases, replace workspace scope, initialize revisions and record import provenance. Use SHA-256 over the serialized validated payload without its checksum. This detects corruption and provides no proof of authorship. Export omits operational tables. Merge, external study adapters and CSV export follow later phases.
 
 The production build enumerates public static pages and versioned Next assets for a same-origin service worker. It caches only the install allowlist, uses the network first for navigation and leaves API, RSC and other requests uncached. Development skips registration. Service worker update coordination and storage pressure testing continue in Phase 07.
+
+### ADR 006 — Deterministic calendar and focus, 2026-12-29
+
+Calendar occurrences expand in local wall time through Temporal and a bounded RFC5545 subset. COUNT counts valid emitted occurrences; nonexistent wall times are omitted, ambiguous DTSTART values are rejected, and an occurrence exception keys the local date. Calendar block all-day ranges stay end-exclusive. FullCalendar provides day/week/month/year navigation and pointer moves; the event form is the keyboard equivalent. Named timezone rendering uses the Luxon 3 adapter.
+
+Planning previews use a stable task order and pure gap subtraction against recurrence-aware busy ranges, protected availability and a buffer on both sides. The preview recomputes inside the write transaction. Only selected tasks are applied. Audit entries support revision-checked compensating undo and do not rewind unrelated data. Conflicting fixed inputs remain visible and reserved.
+
+Focus records timestamp intervals, not tick counts. A running session is recoverable after reload, pauses close the active interval, resumes append a new one, and end records measured time without changing task completion. Dexie validates the one-active-session constraint in the same transaction as each mutation. Cross-device arbitration requires the later sync phase.

@@ -10,7 +10,7 @@ import { base,batch } from './planning';
 import { message } from './service';
 
 export function focusAction(local:Pick<Local,'repo'|'state'>,session:Session|undefined,action:'start'|'pause'|'resume'|'end',target=25,task='',topic='') {
-  const {repo,state}=local;
+  const {repo}=local;
   return repo.transact((s,at)=>{
     if(action==='start') {
       const task_id=task?uuid.parse(task):null;

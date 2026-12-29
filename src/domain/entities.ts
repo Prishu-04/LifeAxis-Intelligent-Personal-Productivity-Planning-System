@@ -63,7 +63,7 @@ export const ruleFields = z.strictObject({
     const date=localDate.parse(r.dtstart_local.slice(0,10));
     if(r.dtstart_local.includes('T')) Temporal.PlainDateTime.from(r.dtstart_local).toZonedDateTime(r.timezone,{disambiguation:'reject'});
     else if(r.duration_min%1440) return false;
-    return !(r.until_date && (count || until)) && (r.until_date ?? until ?? date)>=date;
+    return !!(count||until||r.until_date) && !(r.until_date && (count || until)) && (r.until_date ?? until ?? date)>=date;
   } catch { return false; }
 },'Check the series start, duration, filters and end condition.');
 const focusFields=z.strictObject({

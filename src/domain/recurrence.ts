@@ -59,7 +59,7 @@ export function events(data: Snapshot, start: number, end: number): Event[] {
   const items: Event[] = [];
   const exceptions = new Map(data.records.recurrence_exceptions.filter(r=>!r.deleted_at).map(r=>[`${r.rule_id}/${r.occurrence_key}`,r]));
   for (const row of data.records.calendar_blocks) {
-    if (row.deleted_at || row.status==='cancelled') continue;
+    if (row.deleted_at || row.status==='cancelled' || row.rule_id) continue;
     const slot = span(row,zone);
     if (overlaps(slot,{start,end})) items.push({...slot,key:row.id,block:row,row});
   }

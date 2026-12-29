@@ -214,7 +214,7 @@ Each phase has its own completion gate and review.
 
 - [x] Phase 02 — Local persistence, task management and Today dashboard
 
-- [ ] Phase 03 — Calendar, constraint-aware scheduler and focus timer
+- [x] Phase 03 — Calendar, constraint-aware scheduler and focus timer
 
 - [ ] Phase 04 — Study roadmaps, GATE/DSA and university management
 

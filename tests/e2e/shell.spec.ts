@@ -81,10 +81,10 @@ test('traps focus, restores the trigger and persists confirmed long titles', asy
   await page.getByRole('button',{name:'Save task'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('link', { name: 'All tasks' }).click();
-  await expect(page.getByText(title)).toBeVisible();
+  await expect(page.getByRole('button',{name:new RegExp(title)})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.reload();
-  await expect(page.getByText(title)).toBeVisible();
+  await expect(page.getByRole('button',{name:new RegExp(title)})).toBeVisible();
 });
 
 test('health returns only the v1 envelope with fresh request IDs', async ({ request }) => {

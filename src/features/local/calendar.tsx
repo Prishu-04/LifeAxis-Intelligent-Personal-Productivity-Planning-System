@@ -5,6 +5,7 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import multiMonthPlugin from '@fullcalendar/multimonth';
 import interactionPlugin from '@fullcalendar/interaction';
+import luxonPlugin from '@fullcalendar/luxon3';
 import type { EventClickArg,EventDropArg,DateSelectArg,EventInput } from '@fullcalendar/core';
 import type { EventResizeDoneArg } from '@fullcalendar/interaction';
 import { Temporal } from '@js-temporal/polyfill';
@@ -139,7 +140,7 @@ export function Calendar() {
     else setDraft({...initial(zone,arg.start.getTime()),start:localInput(arg.start.getTime(),zone),end:localInput(arg.end.getTime(),zone)});
   }
   async function remove() {
-    if(!draft?.block) return;
+    if(!draft||(!draft.block&&!draft.series)) return;
     try {
       if(draft.series) await repo.transact(s=>{
         const exception=s.records.recurrence_exceptions.find(r=>r.rule_id===draft.series!.id&&r.occurrence_key===draft.occurrence&&!r.deleted_at);
@@ -156,7 +157,7 @@ export function Calendar() {
   const title='Calendar';
   return <><PageHeader title={title} actions={<Button onClick={()=>open()}><Plus/>Add event</Button>}>
     <p>{new Intl.DateTimeFormat(state.workspace.locale,{dateStyle:'full',timeZone:zone}).format(new Date(current))} · {zone}</p></PageHeader>
-    <Card className="calendar-card"><FullCalendar plugins={[dayGridPlugin,timeGridPlugin,multiMonthPlugin,interactionPlugin]} initialView="timeGridWeek" timeZone={zone}
+    <Card className="calendar-card"><FullCalendar plugins={[dayGridPlugin,timeGridPlugin,multiMonthPlugin,interactionPlugin,luxonPlugin]} initialView="timeGridWeek" timeZone={zone}
       headerToolbar={{left:'prev,next today',center:'title',right:'timeGridDay,timeGridWeek,dayGridMonth,multiMonthYear'}} selectable selectMirror editable eventStartEditable eventDurationEditable
       slotMinTime={`${state.workspace.settings.daily_start}:00`} slotMaxTime={`${state.workspace.settings.daily_end}:00`} events={input}
       datesSet={arg=>setWindow({start:arg.start.getTime(),end:arg.end.getTime()})} select={select}
@@ -171,13 +172,23 @@ export function Calendar() {
         <Field label="Event title" required maxLength={200} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/>
         <div className="pair"><Field label="Kind" kind="select" value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as Block['kind']})}>{['flexible','fixed','protected','actual'].map(k=><option key={k}>{k}</option>)}</Field>
           <Field label="Task link" kind="select" value={draft.task} onChange={e=>setDraft({...draft,task:e.target.value})}><option value="">No task</option>{state.records.tasks.filter(t=>!t.deleted_at).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</Field></div>
-        <label><input type="checkbox" checked={draft.allDay} onChange={e=>setDraft({...draft,allDay:e.target.checked})}/> All day (end date exclusive)</label>
+        <label><input type="checkbox" checked={draft.allDay} onChange={e=>{
+          const allDay=e.target.checked;
+          if(allDay) {
+            const start=Temporal.PlainDateTime.from(draft.start).toPlainDate();
+            setDraft({...draft,allDay:true,start:start.toString(),end:start.add({days:1}).toString()});
+          } else {
+            const start=Temporal.PlainDate.from(draft.start).toZonedDateTime(zone).toPlainDateTime();
+            const end=Temporal.PlainDate.from(draft.end).toZonedDateTime(zone).toPlainDateTime();
+            setDraft({...draft,allDay:false,start:start.toString({smallestUnit:'minute'}),end:end.toString({smallestUnit:'minute'})});
+          }
+        }}/> All day (end date exclusive)</label>
         <Field label="Start" type={draft.allDay?'date':'datetime-local'} required value={draft.start} onChange={e=>setDraft({...draft,start:e.target.value})}/>
         <Field label="End (exclusive for all-day)" type={draft.allDay?'date':'datetime-local'} required value={draft.end} onChange={e=>setDraft({...draft,end:e.target.value})}/>
         {!draft.series&&<Field label="Recurrence rule (RFC 5545 subset)" placeholder="FREQ=WEEKLY;BYDAY=MO,WE;COUNT=8" value={draft.rule} onChange={e=>setDraft({...draft,rule:e.target.value})}/>}
         <p>Times use {zone}. Ambiguous and nonexistent local times are rejected. Fixed and protected blocks are never moved by planning.</p>
         {error&&<p role="alert">{error}</p>}
-        <div className="pair"><Button loading={busy} type="submit">Save event</Button>{draft.block&&<Button type="button" variant="destructive" onClick={remove}>{draft.series?'Skip occurrence':'Delete event'}</Button>}</div>
+        <div className="pair"><Button loading={busy} type="submit">Save event</Button>{(draft.block||draft.series)&&<Button type="button" variant="destructive" onClick={remove}>{draft.series?'Skip occurrence':'Delete event'}</Button>}</div>
       </form></Dialog>}
   </>;
 }

@@ -65,7 +65,7 @@ export function daySummary({ workspace, records }: Snapshot, now: Instant) {
     && (!w.start_date || w.start_date <= today) && (!w.end_date || w.end_date >= today));
   const buffer = workspace.settings.buffer_min * 60000;
   const planned = events({workspace,records},midnight-buffer,tomorrow+buffer).filter(e=>reserves(e.block))
-    .map(e=>({...e.block,start:e.start,end:e.end})).filter(b=>b.end+buffer>current.epochMilliseconds);
+    .map(e=>({...e.block,id:e.row?.id??e.key,start:e.start,end:e.end})).filter(b=>b.end+buffer>current.epochMilliseconds);
   const blocks = planned.filter(b => b.end > current.epochMilliseconds);
   const spans = [...windows.map(w => ({ start: local(w.start_local), end: local(w.end_local), busy: w.is_protected })),
     ...planned.filter(b => b.start-buffer < tomorrow && b.end+buffer > midnight).map(b => ({ start: b.start-buffer, end: b.end+buffer, busy: true }))];

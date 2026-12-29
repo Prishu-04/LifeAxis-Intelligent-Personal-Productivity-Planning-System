@@ -65,7 +65,7 @@ test('backup validation, new workspace restore and switching to the original',as
   await expect(page.getByText(/Confirm the date/)).toBeVisible();
   await expect(page.getByLabel('Due date')).toHaveValue('');
   await page.getByRole('button',{name:'Save task'}).click();
-  await expect(page.getByText('Practice at 6')).toBeVisible();
+  await expect(page.getByRole('button',{name:/Practice at 6/})).toBeVisible();
   await page.goto('/settings');
   await page.getByLabel('Workspace name').fill('Original');
   await page.getByText('Availability & protected time').click();
@@ -90,7 +90,7 @@ test('backup validation, new workspace restore and switching to the original',as
   await expect(page.getByText(/Restore preview/)).toBeVisible();
   await page.getByRole('button',{name:'Restore as new workspace'}).click();
   await expect(page.getByText('Original (restored)',{exact:true})).toBeVisible();
-  await expect(page.getByText('Practice at 6')).toBeVisible();
+  await expect(page.getByRole('button',{name:/Practice at 6/})).toBeVisible();
   await page.goto('/settings');
   const picker = page.getByLabel('Switch workspace');
   await picker.selectOption({value:await picker.locator('option').filter({hasText:/Original ·/}).getAttribute('value') ?? ''});

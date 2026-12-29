@@ -43,13 +43,15 @@ function Review({local,current,close}:{local:Local;current:Instant;close:()=>voi
 export function Scheduler({compact=false}:{compact?:boolean}) {
   const {local,current}=useContext(WorkspaceContext)!;
   const [review,setReview]=useState(false);
+  const [days,setDays]=useState(7);
   const start=local.state.records.planner_checkins.find(c=>c.local_date===dateAt(current,local.state.workspace.timezone));
   const card=<Card className="stack"><h2><CalendarRange/> Plan work</h2>
     <p>Build a deterministic proposal from your availability, deadlines, energy check-in and existing events.</p>
-    <Button onClick={()=>setReview(true)}><RefreshCw/>Preview day or week</Button>
+    <div className="pair"><Field label="Plan range" kind="select" value={days} onChange={e=>setDays(Number(e.target.value))}><option value="1">Today</option><option value="7">Next 7 days</option></Field>
+      <Button onClick={()=>setReview(true)}><RefreshCw/>Preview plan</Button></div>
     <details><summary>Today's planning check-in</summary><Checkin local={local} current={current} existing={start}/></details>
   </Card>;
-  if(review) return <Review local={local} current={current} close={()=>setReview(false)}/>;
+  if(review) return <Review local={local} current={current} days={days} close={()=>setReview(false)}/>;
   return compact?card:<><PageHeader title="Planning"/><div className="max-w-2xl">{card}</div></>;
 }
 function Checkin({local,current,existing}:{local:Local;current:Instant;existing?:Local['state']['records']['planner_checkins'][number]}) {

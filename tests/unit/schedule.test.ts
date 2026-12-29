@@ -73,7 +73,7 @@ it('prioritizes feasible work, explains missing estimate and keeps unselected pl
 });
 
 it('logs actual timestamp intervals through pause, resume and end without ticking writes',async()=>{
-  const {repo,state}=await setup();
+  const {repo}=await setup();
   const sessionId=newId();
   const make=(at:string,action:'create'|'update',fields:Partial<WritableFields<'focus_sessions'>>)=>repo.transact(s=>{
     const row=action==='update'?s.records.focus_sessions.find(x=>x.id===sessionId):undefined;
