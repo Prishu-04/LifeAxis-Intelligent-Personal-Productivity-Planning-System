@@ -6,11 +6,13 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import multiMonthPlugin from '@fullcalendar/multimonth';
 import interactionPlugin from '@fullcalendar/interaction';
 import type { EventClickArg,EventDropArg,DateSelectArg,EventInput } from '@fullcalendar/core';
+import type { EventResizeDoneArg } from '@fullcalendar/interaction';
 import { Temporal } from '@js-temporal/polyfill';
 import { AlertTriangle,Plus } from 'lucide-react';
 import { WorkspaceContext } from '../../components/shell';
 import { Button,Card,Dialog,Field,PageHeader } from '../../components/ui';
-import { blockFields,type WritableFields } from '../../domain/entities';
+import type { WritableFields } from '../../domain/entities';
+import {instant,localDate} from '../../domain/time';
 import type { UUID } from '../../domain/ids';
 import { events,conflicts,span } from '../../domain/recurrence';
 import type { Block } from '../../domain/recurrence';
@@ -66,12 +68,12 @@ export function Calendar() {
         if(value.allDay) {
           const start=Temporal.PlainDate.from(value.start),end=Temporal.PlainDate.from(value.end);
           if(Temporal.PlainDate.compare(start,end)>=0) throw Error('End date must follow start date.');
-          block={title:value.title,kind:value.kind,status:'planned',all_day:true,start_date:start.toString() as never,end_date:end.toString() as never,start_at:null,end_at:null,
+          block={title:value.title,kind:value.kind,status:'planned',all_day:true,start_date:localDate.parse(start.toString()),end_date:localDate.parse(end.toString()),start_at:null,end_at:null,
             timezone:zone,domain_id:null,task_id:value.task?value.task as UUID:null,course_id:null,rule_id:null,occurrence_key:null,energy_demand:'normal',notes:null};
         } else {
           const start=atInstant(value.start),end=atInstant(value.end);
           if(Date.parse(start)>=Date.parse(end)) throw Error('End time must follow start time.');
-          block={title:value.title,kind:value.kind,status:'planned',all_day:false,start_date:null,end_date:null,start_at:start as never,end_at:end as never,
+          block={title:value.title,kind:value.kind,status:'planned',start_date:null,end_date:null,start_at:instant.parse(start),end_at:instant.parse(end),all_day:false,
             timezone:zone,domain_id:null,task_id:value.task?value.task as UUID:null,course_id:null,rule_id:null,occurrence_key:null,energy_demand:'normal',notes:null};
         }
         const series=value.rule.trim()?{title:value.title,timezone:zone,dtstart_local:value.start,duration_min:value.allDay?Temporal.PlainDate.from(value.start).until(Temporal.PlainDate.from(value.end)).days*1440:Math.round((Date.parse(atInstant(value.end))-Date.parse(atInstant(value.start)))/60000),
@@ -85,12 +87,11 @@ export function Calendar() {
           return batch(s,[{...base(s,'recurrence_rules',sr),action:'delete'}]);
         }
         if(value.series && value.occurrence) {
-          const key=`${value.series.id}/${value.occurrence}`;
           const exception=s.records.recurrence_exceptions.find(e=>e.rule_id===value.series!.id&&e.occurrence_key===value.occurrence&&!e.deleted_at);
           const existing=s.records.calendar_blocks.find(b=>b.rule_id===value.series!.id&&b.occurrence_key===value.occurrence&&!b.deleted_at);
           const ops2:import('../../domain/ports').Mutation[]=[];
           if(exception) ops2.push({...base(s,'recurrence_exceptions',exception),action:'update' as const,fields:{action:'replace' as const,replacement_block_id:existing?.id??newId()}});
-            else ops2.push({...base(s,'recurrence_exceptions'),action:'create' as const,base_version:0 as const,fields:{rule_id:value.series.id,occurrence_key:value.occurrence as never,action:'replace' as const,replacement_block_id:newId()}});
+            else ops2.push({...base(s,'recurrence_exceptions'),action:'create' as const,base_version:0 as const,fields:{rule_id:value.series.id,occurrence_key:localDate.parse(value.occurrence),action:'replace' as const,replacement_block_id:newId()}});
           const newBlock={...block,rule_id:value.series.id,occurrence_key:value.occurrence as never,timezone:value.series.timezone};
           if(existing) {ops2[0]!.fields={action:'replace',replacement_block_id:existing.id};ops2.push({...base(s,'calendar_blocks',existing),action:'update',fields:newBlock});}
           else {const exceptionId=(ops2[0] as {fields:{replacement_block_id:UUID}}).fields.replacement_block_id;
@@ -108,12 +109,12 @@ export function Calendar() {
       setDraft(null);notify('Calendar saved.');
     } catch(e){fail(message(e));}finally{wait(false);}
   }
-  async function move(arg:EventDropArg) {
+  async function move(arg:EventDropArg|EventResizeDoneArg) {
     const ev=arg.event.extendedProps.event as ReturnType<typeof events>[number];
     if(!ev.row||ev.series||ev.block.kind!=='flexible'){arg.revert();notify('Recurring, fixed and protected events require the event form.');return;}
     if(ev.block.all_day) {open({...ev,start:arg.event.start?.getTime()??ev.start,end:arg.event.end?.getTime()??ev.end},undefined,true);return;}
     if(!arg.event.start||!arg.event.end){arg.revert();return;}
-    const moved={...ev.block,start_at:arg.event.start.toISOString(),end_at:arg.event.end.toISOString()};
+    const moved={...ev.block,start_at:instant.parse(arg.event.start.toISOString()),end_at:instant.parse(arg.event.end.toISOString())};
     const start=span(moved,zone);
     if(occurrences.some(item=>item.key!==ev.key&&item.block.kind!=='actual'&&item.start<start.end&&start.start<item.end)) notify('Conflict flagged. Existing fixed or protected events were not changed.');
     try {
@@ -136,7 +137,7 @@ export function Calendar() {
         const exception=s.records.recurrence_exceptions.find(r=>r.rule_id===draft.series!.id&&r.occurrence_key===draft.occurrence&&!r.deleted_at);
         const ops:import('../../domain/ports').Mutation[]=[];
         if(exception) ops.push({...base(s,'recurrence_exceptions',exception),action:'update' as const,fields:{action:'skip' as const,replacement_block_id:null}});
-        else ops.push({...base(s,'recurrence_exceptions'),action:'create' as const,base_version:0 as const,fields:{rule_id:draft.series!.id,occurrence_key:draft.occurrence as never,action:'skip' as const,replacement_block_id:null}});
+        else ops.push({...base(s,'recurrence_exceptions'),action:'create' as const,base_version:0 as const,fields:{rule_id:draft.series!.id,occurrence_key:localDate.parse(draft.occurrence!),action:'skip' as const,replacement_block_id:null}});
         if(draft.block) ops.push({...base(s,'calendar_blocks',draft.block),action:'delete' as const});
         return batch(s,ops);
       });

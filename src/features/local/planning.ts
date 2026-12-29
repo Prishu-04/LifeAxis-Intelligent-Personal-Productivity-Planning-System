@@ -12,7 +12,7 @@ export function batch(state:State,ops:Mutation[]):LocalCommandBatch {
   if(!first) throw Error('Select at least one change.');
   return {workspace_id:state.workspace.id,operation_id:newId(),operations:[first,...rest]};
 }
-export function base<K extends RecordType>(state:State,entity_type:K,row?:EntityMap[K]):Extract<Mutation,{entity_type:K}> {
+export function base<K extends RecordType>(state:State,entity_type:K,row?:EntityMap[K]) {
   return {entity_type,record_id:row?.id??newId(),expected_local_revision:row?state.revisions[row.id]!:0,base_version:row?.version??0};
 }
 const stamp=(s:State)=>Object.values(s.revisions).reduce((sum,n)=>sum+n,0);
