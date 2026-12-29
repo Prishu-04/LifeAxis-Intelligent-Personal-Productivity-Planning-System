@@ -6,7 +6,7 @@
 
 LifeAxis is a proposed local-first Progressive Web App (PWA) that brings daily planning, academic learning, research, career development and personal goals into a single workspace. It is designed to help users build realistic schedules, protect important commitments and measure meaningful progress—not merely check off tasks.
 
-> **Project status** — Phase 03 adds a local calendar, deterministic schedule review and a timestamp-based focus timer to Phase 02's workspace and tasks. It runs without an account or remote data service.
+> **Project status** — Phase 04 adds local study roadmaps, evidence-based mastery, exam practice, university records and safe source import to the offline calendar and planning workspace. No real study plan or timetable has been imported.
 
 ---
 
@@ -215,9 +215,7 @@ Each phase has its own completion gate and review.
 - [x] Phase 02 — Local persistence, task management and Today dashboard
 - [x] Phase 03 — Calendar, constraint-aware scheduler and focus timer
 
-- [x] Phase 03 — Calendar, constraint-aware scheduler and focus timer
-
-- [ ] Phase 04 — Study roadmaps, GATE/DSA and university management
+- [x] Phase 04 — Study roadmaps, GATE/DSA and university management
 
 - [ ] Phase 05 — Research, career, projects and goal management
 
@@ -274,7 +272,7 @@ pnpm test:db
 
 The test strategy includes scheduling constraint tests, database integrity, offline recovery, synchronization conflicts, access isolation, responsive design, accessibility and end-to-end workflows. Use synthetic fixtures; do not put real personal records into test data.
 
-The Phase 02 local gate passed on Windows on 29 December 2026. The Phase 03 local gate covers lint, type checking, 23 unit and integration tests, contract checks, production build and 35 Chromium checks across five widths, including offline calendar, recurrence and focus workflows. Hosted CI and physical-device installation remain unverified. Refer to [Testing](TESTING.md) for the full quality plan.
+The Phase 04 local gate passed on Windows on 29 December 2026: lint, type checking, 31 unit/integration tests, contract checks, dependency audit, production build and 40 Chromium checks across five viewport sizes. The checks cover safe import, evidence-gated mastery, university attendance, adjustable study budgets and the existing offline workflows. The named personal study plan, checklists and timetable were not present in the workspace, so only labeled synthetic fixtures were used. Hosted CI and physical-device installation remain unverified. Refer to [Testing](TESTING.md) for the full quality plan.
 
 ## Privacy and Security
 

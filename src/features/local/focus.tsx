@@ -39,6 +39,7 @@ export function Focus({local,compact=false}:{local:Local;compact?:boolean}) {
     document.addEventListener('visibilitychange',update);
     return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update);};
   },[active]);
+  useEffect(()=>{const requested=new URLSearchParams(window.location.search).get('topic');if(requested&&records.study_topics.some(t=>t.id===requested&&!t.deleted_at))study(requested);},[records.study_topics]);
   async function run(action:Parameters<typeof focusAction>[2]) {
     wait(true);fail('');
     try {await focusAction(local,active,action,mode==='Pomodoro'?25:target,task,topic);}

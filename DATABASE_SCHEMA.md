@@ -30,6 +30,7 @@ Wire includes common columns; server derives workspace scope, rejects mismatches
 | energy | low, normal, high |
 | planner_mode | normal, exam, placement, research |
 | topic_status | not_started, learning, practising, mastered, revision |
+| attempt_kind | gate_da, gate_cs, aptitude, dsa |
 | attempt_result | unsolved, attempted, solved, reviewed |
 | attendance_status | present, absent, excused |
 | focus_status | running, paused, completed, abandoned |
@@ -61,7 +62,7 @@ Fields shown in addition to common columns. Type shorthand: text, bool, int, dec
 | focus_sessions | task_id? uuid, topic_id? uuid, domain_id? uuid, target_min int, status enum, intervals json, started_at instant, ended_at? instant | intervals [{start_at,end_at?}], sorted disjoint, at most one open when running; target positive; ended_at terminal; one active per workspace locally, cross-device conflict server |
 | plan_changes | proposal_id uuid, applied_at instant, entries json, undone_at? instant | entries [{block_id,previous?,next?,result_version}], bounded audit/undo; no secrets |
 
-Workspace.settings typed shape: theme dark/light/system, reduce_motion bool, daily_start/end HH:mm, buffer_min 0..120, min_chunk_min 5..120, scheduling_horizon_days 1..31, mode_weights map domain->positive coefficient, protected defaults, reminder quiet_start/end, notify_enabled, journal_search_enabled, dashboard_cards list, ai_enabled bool, sync_excluded_types allowlisted set, first_run_done bool. Local preferences may include sidebar/theme device override; distinguish settings synced vs device-only. No secrets.
+Workspace.settings typed shape: theme dark/light/system, reduce_motion bool, daily_start/end HH:mm, buffer_min 0..120, min_chunk_min 5..120, scheduling_horizon_days 1..31, study_daily_budget_min 0..1440 (default 180), mode_weights map domain->positive coefficient, protected defaults, reminder quiet_start/end, notify_enabled, journal_search_enabled, dashboard_cards list, ai_enabled bool, sync_excluded_types allowlisted set, first_run_done bool. Local preferences may include sidebar/theme device override; distinguish settings synced vs device-only. No secrets.
 
 Phase 03 local archive schema v2 appends recurrence rules/exceptions, planner check-ins, plan changes, focus sessions and reserved roadmap/topic stores. v1 exports remain accepted and are normalized to empty Phase 03 collections before restore. Plan change snapshots retain only block fields, never operational revision rows.
 

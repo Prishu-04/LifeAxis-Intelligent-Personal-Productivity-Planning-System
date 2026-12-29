@@ -16,6 +16,7 @@ export const settingsSchema = z.strictObject({
   theme: z.enum(['light', 'dark', 'system']), reduce_motion: z.boolean(),
   daily_start: time, daily_end: time, buffer_min: z.int().min(0).max(120),
   min_chunk_min: z.int().min(5).max(120), scheduling_horizon_days: z.int().min(1).max(31),
+  study_daily_budget_min:z.int().min(0).max(1440).default(180),
   mode: enums.planner_mode, mode_weights: z.record(uuid, z.number().positive()),
   quiet_start: time, quiet_end: time, notify_enabled: z.literal(false), journal_search_enabled: z.literal(false),
   ai_enabled: z.literal(false), dashboard_cards: z.array(z.enum(['tasks','schedule','deadlines'])).max(3),
@@ -119,7 +120,7 @@ export const entitySchemas = {
       && (a.kind!=='dsa'||a.complexity!==null)),
   mock_tests:commonColumns.extend({kind:z.enum(['gate_da','gate_cs','aptitude']),title,occurred_at:instant,duration_min:z.int().positive().max(1440),
     marks:z.number().finite(),maximum_marks:z.number().positive(),questions_attempted:z.int().nonnegative().nullable(),correct:z.int().nonnegative().nullable(),
-    negative_marking:z.boolean(),source:z.string().trim().min(1).max(200),notes:z.string().max(4000).nullable()})
+    topic_gaps:z.array(uuid).max(500),negative_marking:z.boolean(),source:z.string().trim().min(1).max(200),notes:z.string().max(4000).nullable()})
     .refine(m=>(m.questions_attempted===null)===(m.correct===null)&&(m.correct===null||m.questions_attempted===null||m.correct<=m.questions_attempted)&&m.marks<=m.maximum_marks),
   semesters:commonColumns.extend({title,academic_year:z.string().trim().min(1).max(30),term:z.string().trim().min(1).max(40),start_date:localDate,end_date:localDate})
     .refine(s=>s.start_date<=s.end_date),

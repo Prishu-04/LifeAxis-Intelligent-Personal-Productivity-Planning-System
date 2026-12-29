@@ -7,6 +7,12 @@ import { parseStudySource } from '../../src/domain/study-import';
 import { attendanceSummary } from '../../src/domain/university';
 import { LocalRepository } from '../../src/lib/repository';
 import { uuid,type UUID } from '../../src/domain/ids';
+import { entitySchemas } from '../../src/domain/entities';
+import { instant } from '../../src/domain/time';
+import { webcrypto } from 'node:crypto';
+import { phase3RecordsSchema,previewRestore } from '../../src/domain/archive';
+import { workspaceSchema } from '../../src/domain/entities';
+import { events,conflicts } from '../../src/domain/recurrence';
 
 let sequence=0;
 const id=():UUID=>uuid.parse(`10000000-0000-4000-8000-${String(++sequence).padStart(12,'0')}`);
@@ -23,6 +29,7 @@ function masteryFixture():Snapshot {
 }
 it('rejects prerequisite cycles and mastery without independent evidence',()=>{
   const data=masteryFixture();
+  expect(entitySchemas.study_topics.parse({...data.records.study_topics[0]!,status:'revision',mastered_at:null}).status).toBe('revision');
   expect(()=>validateLinks(data)).toThrow(/mastery needs/i);
   const t=data.records.study_topics[0]!;
   data.records.study_attempts=[{...columns(data.workspace.id),topic_id:t.id,kind:'dsa',source:'Synthetic exercise',occurred_at:'2027-01-02T00:00:00.000Z' as never,duration_min:20,result:'solved',independent:true,questions_attempted:null,correct:null,marks:null,maximum_marks:null,complexity:'O(n)',notes:'Independently derived the solution, tested edge cases, and explained the time and space tradeoffs.'}];
@@ -52,13 +59,15 @@ it('ignores scripts, handlers and JavaScript URLs in passive HTML import',()=>{
 it('parses a labeled large roadmap fixture without changing its source order',()=>{
   let next=0;
   const roadmaps=Array.from({length:49},(_,d)=>({source_key:`synthetic/domain/${d}`,title:`Synthetic domain ${d}`,modules:d<14?[{source_key:`synthetic/module/${d}`,title:`Synthetic system module ${d}`,topics:Array.from({length:d<13?70:69},()=>{const index=next++;return {source_key:`synthetic/topic/${index}`,title:`Synthetic AI topic ${index}`};})}]:[]}));
+  const started=performance.now();
   const parsed=parseStudySource('synthetic-large.json',JSON.stringify({version:1,kind:'study',roadmaps}));
+  expect(performance.now()-started).toBeLessThan(5000);
   expect(parsed.kind).toBe('study');
   expect(parsed.roadmaps).toHaveLength(49);
   expect(parsed.roadmaps?.reduce((n,r)=>n+r.modules.length,0)).toBe(14);
   expect(parsed.roadmaps?.reduce((n,r)=>n+r.modules.reduce((m,x)=>m+x.topics.length,0),0)).toBe(979);
-  expect(parsed.roadmaps?.[0]?.modules[0]?.topics[0]?.title).toBe('Synthetic topic 0-0');
-  expect(parsed.roadmaps?.[0]?.modules[0]?.topics[19]?.title).toBe('Synthetic topic 0-19');
+  expect(parsed.roadmaps?.[0]?.modules[0]?.topics[0]?.title).toBe('Synthetic AI topic 0');
+  expect(parsed.roadmaps?.[0]?.modules[0]?.topics[19]?.title).toBe('Synthetic AI topic 19');
 });
 
 it('deduplicates repeated imports without overwriting mastery',async()=>{
@@ -70,14 +79,51 @@ it('deduplicates repeated imports without overwriting mastery',async()=>{
   await commitImport(repo,draft);
   const first=await repo.snapshot();
   const topic=first.records.study_topics[0]!;
-  await repo.transact(s=>({workspace_id:s.workspace.id,operation_id:id(),operations:[{entity_type:'study_topics',record_id:topic.id,expected_local_revision:s.revisions[topic.id]!,base_version:topic.version,action:'update',fields:{status:'learning',evidence:'User authored evidence',mastered_at:null}}]}));
+  const reflection='User-authored mastery evidence from an independent novel problem, with assumptions and validation explained.';
+  await repo.transact(s=>({workspace_id:s.workspace.id,operation_id:id(),operations:[
+    {entity_type:'study_topics',record_id:topic.id,expected_local_revision:s.revisions[topic.id]!,base_version:topic.version,action:'update',fields:{status:'mastered',evidence:reflection,mastered_at:instant.parse('2027-01-01T00:00:00Z')}},
+    {entity_type:'study_attempts',record_id:id(),expected_local_revision:0,base_version:0,action:'create',fields:{topic_id:topic.id,kind:'dsa',source:'Synthetic practice',occurred_at:instant.parse('2027-01-01T00:00:00Z'),duration_min:30,result:'solved',independent:true,questions_attempted:1,correct:1,marks:0,maximum_marks:1,complexity:'O(n)',notes:reflection}},
+  ]}));
   const again=await previewImport(repo,'topics.csv','a'.repeat(64),source);
   expect(again.duplicates).toBe(3);
   expect(again.counts).toEqual({});
   await commitImport(repo,again);
   const after=await repo.snapshot();
   expect(after.records.study_topics).toHaveLength(1);
-  expect(after.records.study_topics[0]?.status).toBe('learning');
-  expect(after.records.study_topics[0]?.evidence).toBe('User authored evidence');
+  expect(after.records.study_topics[0]?.status).toBe('mastered');
+  expect(after.records.study_topics[0]?.evidence).toBe(reflection);
   repo.close();
+});
+
+it('keeps mock accuracy unavailable without a known nonzero attempted count and accepts negative marks',()=>{
+  const common={...columns(fixture().workspace.id),kind:'gate_da' as const,title:'Synthetic mock',occurred_at:instant.parse('2027-01-01T00:00:00Z'),duration_min:180,marks:-1.25,maximum_marks:100,topic_gaps:[],negative_marking:true,source:'Synthetic fixture',notes:null};
+  expect(entitySchemas.mock_tests.parse({...common,questions_attempted:null,correct:null}).questions_attempted).toBeNull();
+  expect(entitySchemas.mock_tests.parse({...common,questions_attempted:0,correct:0}).correct).toBe(0);
+  expect(()=>entitySchemas.mock_tests.parse({...common,questions_attempted:2,correct:null})).toThrow();
+});
+
+it('reports overlapping recurring fixed classes without changing either commitment',()=>{
+  const state=fixture();
+  const make=(title:string)=>({...columns(state.workspace.id),title,timezone:state.workspace.timezone,dtstart_local:'2027-01-04T09:00',duration_min:60,rule:'FREQ=WEEKLY;COUNT=2',kind:'fixed' as const,domain_id:null,course_id:null,task_id:null,until_date:null});
+  state.records.recurrence_rules=[make('Synthetic lecture'),make('Synthetic lab')];
+  const before=structuredClone(state.records.recurrence_rules);
+  const overlap=conflicts(events(state,Date.parse('2027-01-04T00:00:00Z'),Date.parse('2027-01-20T00:00:00Z')));
+  expect(overlap.size).toBe(4);
+  expect(state.records.recurrence_rules).toEqual(before);
+});
+
+it('normalizes a checksum-valid Phase 03 archive to Phase 04 collections',async()=>{
+  const state=fixture();
+  const records={domains:state.records.domains,tasks:state.records.tasks,availability_windows:state.records.availability_windows,calendar_blocks:state.records.calendar_blocks,
+    import_runs:state.records.import_runs,import_keys:state.records.import_keys,recurrence_rules:state.records.recurrence_rules,recurrence_exceptions:state.records.recurrence_exceptions,
+    planner_checkins:state.records.planner_checkins,plan_changes:state.records.plan_changes,focus_sessions:state.records.focus_sessions,roadmaps:state.records.roadmaps,
+    study_modules:state.records.study_modules,study_topics:state.records.study_topics};
+  const payload={workspace:workspaceSchema.parse(state.workspace),records:phase3RecordsSchema.parse(records),schemaVersion:2,exportId:id(),exportedAt:instant.parse('2027-01-01T00:00:00Z')};
+  const digest=new Uint8Array(await webcrypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload))));
+  const hash=[...digest].map(n=>n.toString(16).padStart(2,'0')).join('');
+  const restored=await previewRestore(JSON.stringify({...payload,checksum:hash}));
+  expect(restored.schemaVersion).toBe(3);
+  expect(restored.workspace.settings.study_daily_budget_min).toBe(180);
+  expect(restored.records.study_attempts).toEqual([]);
+  expect(restored.records.attendance).toEqual([]);
 });

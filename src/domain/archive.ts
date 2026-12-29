@@ -10,7 +10,7 @@ const legacy = z.strictObject({
   availability_windows: entitySchemas.availability_windows.array(), calendar_blocks: entitySchemas.calendar_blocks.array(),
   import_runs: entitySchemas.import_runs.array(), import_keys: entitySchemas.import_keys.array(),
 });
-const phase3 = legacy.extend({recurrence_rules:entitySchemas.recurrence_rules.array(),recurrence_exceptions:entitySchemas.recurrence_exceptions.array(),
+export const phase3RecordsSchema = legacy.extend({recurrence_rules:entitySchemas.recurrence_rules.array(),recurrence_exceptions:entitySchemas.recurrence_exceptions.array(),
   planner_checkins:entitySchemas.planner_checkins.array(),plan_changes:entitySchemas.plan_changes.array(),focus_sessions:entitySchemas.focus_sessions.array(),
   roadmaps:entitySchemas.roadmaps.array(),study_modules:entitySchemas.study_modules.array(),study_topics:entitySchemas.study_topics.array()});
 export const recordsSchema = legacy.extend({
@@ -102,12 +102,20 @@ export function validateLinks({ workspace, records }: Snapshot) {
   }
   for(const id of topics) visit(id);
   for(const attempt of live(records.study_attempts)) if(!topics.has(attempt.topic_id)) throw Error('Attempt topic is missing.');
+  for(const mock of live(records.mock_tests)) if(mock.topic_gaps.some(id=>!topics.has(id))) throw Error('Mock topic gap is missing.');
   for(const topic of topicRows.values()) if(topic.status==='mastered' && (!live(records.study_attempts).some(a=>a.topic_id===topic.id&&a.independent&&['solved','reviewed'].includes(a.result)&&!!a.notes?.trim()&&a.notes.trim().length>=30)
     || (topic.evidence?.trim().length??0)<30 || (edges.get(topic.id)??[]).some(id=>topicRows.get(id)?.status!=='mastered'))) throw Error('Mastery needs completed prerequisites, reflection and independent solved or reviewed evidence.');
   if(live(records.semesters).some(s=>s.start_date>s.end_date)) throw Error('Invalid semester date range.');
   const semesterIds=new Set(live(records.semesters).map(s=>s.id));
   const courses=new Set(live(records.courses).map(c=>c.id));
   if(live(records.courses).some(c=>!semesterIds.has(c.semester_id))) throw Error('Course semester is missing.');
+  const liveCourses=new Map(live(records.courses).map(c=>[c.id,c]));
+  const liveSemesters=new Map(live(records.semesters).map(s=>[s.id,s]));
+  for(const rule of rules.values()) if(rule.course_id) {
+    const course=liveCourses.get(rule.course_id),semester=course&&liveSemesters.get(course.semester_id);
+    const first=rule.dtstart_local.slice(0,10);
+    if(!semester||first<semester.start_date||first>semester.end_date) throw Error('Class recurrence must start within its semester.');
+  }
   for(const a of live(records.attendance)) if(!courses.has(a.course_id)) throw Error('Attendance course is missing.');
   for(const a of live(records.assessments)) if(!courses.has(a.course_id)||(a.task_id&&!allTasks.has(a.task_id))) throw Error('Assessment link is missing.');
   if(live(records.roadmaps).some(r=>r.domain_id&&!domainIds.has(r.domain_id))||live(records.study_modules).some(m=>!roadmaps.has(m.roadmap_id))||live(records.study_topics).some(t=>!modules.has(t.module_id))) throw Error('Invalid topic ancestry.');
@@ -151,7 +159,7 @@ export async function previewRestore(json: string): Promise<Backup> {
     if (count > recordLimit) throw Error('Backup exceeds 50,000 records.');
   }
   const v3=envelope.extend({schemaVersion:z.literal(3)});
-  const result = z.union([v3,envelope.extend({schemaVersion:z.literal(2),records:phase3}),envelope.extend({schemaVersion:z.literal(1),records:legacy})]).safeParse(raw);
+  const result = z.union([v3,envelope.extend({schemaVersion:z.literal(2),records:phase3RecordsSchema}),envelope.extend({schemaVersion:z.literal(1),records:legacy})]).safeParse(raw);
   if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1, v2 or v3 export.');
   const { checksum, ...payload } = result.data;
   if (checksum !== await digest(payload)) throw Error('Checksum mismatch. Choose an intact backup.');

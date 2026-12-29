@@ -149,4 +149,7 @@ progress::-moz-progress-bar { background: currentColor; }
 .topic-row > span:last-child { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
 .course-card { border-top:1px solid var(--line); padding:14px 0; }
 .inline-row { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.study-load { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
+.study-load p { margin:0; padding:10px; border-radius:10px; background:var(--color-raised); font-size:13px; }
+.study-load .overload { color:var(--color-danger); outline:1px solid currentColor; }
 @media (max-width:900px) { .study-grid { grid-template-columns:1fr; } }

@@ -84,7 +84,7 @@ export function daySummary({ workspace, records }: Snapshot, now: Instant) {
 
 export function defaultSettings(): Workspace['settings'] {
   return { theme: 'dark', reduce_motion: false, daily_start: '08:00', daily_end: '18:00', buffer_min: 10,
-    min_chunk_min: 15, scheduling_horizon_days: 7, mode: 'normal', mode_weights: {}, quiet_start: '22:00', quiet_end: '07:00',
+     min_chunk_min: 15, scheduling_horizon_days: 7, study_daily_budget_min:180, mode: 'normal', mode_weights: {}, quiet_start: '22:00', quiet_end: '07:00',
     notify_enabled: false, journal_search_enabled: false, ai_enabled: false, dashboard_cards: ['tasks','schedule','deadlines'],
     sync_excluded_types: ['journal_entries','finance_accounts','finance_categories','finance_transactions','budgets','trips','workout_plans','workout_sets','workout_sessions'], first_run_done: true };
 }

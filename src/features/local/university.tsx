@@ -82,7 +82,7 @@ export function University({local,current}:{local:Local;current:Instant}) {
   }
   return <><PageHeader title="University" actions={<Button onClick={()=>setModal('semester')}><Plus/>Add semester</Button>}><p>Timetable conflicts remain visible. No class is shifted automatically.</p></PageHeader>
     <SourceImporter local={local}/>
-    {!selected?<Card><EmptyState>No semester recorded. Add one or import an approved timetable file.</EmptyState></Card>:<>
+    {!selected?<Card><EmptyState>No semester recorded. Add one or import an approved semester and course list.</EmptyState></Card>:<>
       <Card className="stack"><div className="pair"><Field label="Semester" kind="select" value={selected.id} onChange={e=>setSemester(active.find(s=>s.id===e.target.value)??null)}>{active.map(s=><option key={s.id} value={s.id}>{s.title} · {s.academic_year} · {s.start_date}–{s.end_date}</option>)}</Field><Button onClick={()=>setModal('course')}><Plus/>Add course</Button></div>
       <p>{blocks.length} scheduled class/lab events · {records.attendance.filter(a=>!a.deleted_at).length} attendance records</p></Card>
        {overlaps.size>0&&<Card><div role="alert"><h2><AlertTriangle/> Fixed timetable conflicts</h2><p>{overlaps.size} blocks overlap. Review the calendar; commitments were not changed.</p></div></Card>}

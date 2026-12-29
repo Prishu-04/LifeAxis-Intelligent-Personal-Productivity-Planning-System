@@ -56,6 +56,8 @@ test('offline navigation, task CRUD, checklist, completion, trash and recovery',
     return (await cache.keys()).map(r => new URL(r.url).pathname);
   });
   expect(cached).toContain('/tasks');
+  expect(cached).toContain('/study');
+  expect(cached).toContain('/university');
   expect(cached.some(path => path.startsWith('/api/'))).toBe(false);
 });
 
@@ -157,11 +159,14 @@ test('study evidence gates mastery and university import preserves explicit atte
   await expect(recovery).resolves.toBeTruthy();
   await page.getByRole('button',{name:'Import new records'}).click();
   await expect(page.getByRole('button',{name:/Linear algebra/})).toBeVisible();
+  await page.getByLabel('Daily study budget (minutes)').fill('60');
+  await page.getByRole('button',{name:'Save budget'}).click();
+  await expect(page.getByText('Study budget saved on this device.')).toBeVisible();
   await page.getByRole('button',{name:/Linear algebra/}).click();
   await page.getByLabel('Learning status').selectOption('mastered');
   await page.getByLabel('Evidence / reflection').fill('I can independently derive the method, explain its assumptions, and solve a novel example.');
   await page.getByRole('button',{name:'Save topic'}).click();
-  await expect(page.getByRole('alert')).toContainText('Mastery requires');
+  await expect(page.getByText('Mastery requires prerequisites, independent evidence and a reflection.',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Log attempt'}).click();
   await page.getByLabel('Source (paper, PYQ, lesson or platform)').fill('Synthetic independent problem');
   await page.getByLabel('Track').selectOption('dsa');
@@ -169,8 +174,10 @@ test('study evidence gates mastery and university import preserves explicit atte
   await page.getByLabel('Time and space complexity').fill('O(n) time, O(1) space');
   await page.getByLabel('Independent attempt notes (required for mastery evidence)').fill('I derived the solution independently, checked edge cases, and explained time and space complexity.');
   await page.getByRole('button',{name:'Save attempt'}).click();
+  await expect(page.getByRole('dialog',{name:/Log attempt/})).toHaveCount(0);
   await page.getByRole('button',{name:'Save topic'}).click();
-  await expect(page.getByText('Mastered',{exact:false})).toBeVisible();
+  await expect(page.getByRole('dialog',{name:'Topic details'})).toHaveCount(0);
+  await expect(page.locator('.topic-row').filter({hasText:'Linear algebra'})).toContainText('mastered');
 
   await page.goto('/university');
   await page.getByLabel('Study or university source file').setInputFiles({name:'synthetic-university.csv',mimeType:'text/csv',buffer:Buffer.from('semester_title,academic_year,term,semester_start,semester_end,course_code,course_title,room\nSynthetic semester,2027,Term 1,2027-01-01,2027-06-30,CSE101,Foundations,R1')});
