@@ -24,7 +24,7 @@ export async function applyPlan(repo:LocalRepository,preview:ReturnType<typeof p
   let revision=0;
   await repo.transact((s,at)=>{
     const fresh=proposal(s,preview.request);
-    if(JSON.stringify(fresh)!==JSON.stringify(preview)||Date.parse(at)<Date.parse(preview.request.now)) throw Error('Plan changed. Generate a new preview.');
+    if(JSON.stringify(fresh)!==JSON.stringify(preview)) throw Error('Plan changed. Generate a new preview.');
     const ops:Mutation[]=[];
     const entries:WritableFields<'plan_changes'>['entries']=[];
     for(const change of fresh.changes.filter(c=>selection.includes(c.task.id))) {

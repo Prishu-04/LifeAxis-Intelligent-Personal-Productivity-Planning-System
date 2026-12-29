@@ -1,5 +1,5 @@
 export const groups = {
-  Plan: ['Today', 'Tasks', 'Calendar', 'Focus', 'Goals'],
+  Plan: ['Today', 'Tasks', 'Calendar', 'Focus', 'Planning', 'Goals'],
   Work: ['Study', 'University', 'Research', 'Projects', 'Career'],
   Life: ['Habits', 'Fitness', 'Journal'],
   Review: ['Analytics', 'Settings'],

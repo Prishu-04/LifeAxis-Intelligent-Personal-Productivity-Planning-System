@@ -80,9 +80,10 @@ export function events(data: Snapshot, start: number, end: number): Event[] {
       const key = localDate.parse(date.toString());
       if ((until && key>until) || (rule.count && count>=rule.count)) break;
       if (!matches(date,first,rule)) continue;
-      const wall = date.toPlainDateTime(clock ?? '00:00');
-      const actual = wall.toZonedDateTime(tz);
-      if (clock && !actual.toPlainDateTime().equals(wall)) continue;
+      const wall = Temporal.PlainDateTime.from(`${date.toString()}T${clock ?? '00:00'}`);
+      let actual:Temporal.ZonedDateTime;
+      try { actual=wall.toZonedDateTime(tz,{disambiguation:'reject'}); }
+      catch { continue; }
       count++;
       const id = `${series.id}/${key}`;
       const exception=exceptions.get(id);
@@ -95,8 +96,7 @@ export function events(data: Snapshot, start: number, end: number): Event[] {
       const from = actual.epochMilliseconds;
       let to:number;
       if(clock) {
-        const target=actual.add({minutes:series.duration_min});
-        if(target.toPlainDateTime().since(actual.toPlainDateTime()).total({unit:'minutes'})!==series.duration_min) continue;
+        const target=Temporal.Instant.fromEpochMilliseconds(from+series.duration_min*minute).toZonedDateTimeISO(tz);
         to=target.epochMilliseconds;
       } else {
         if(series.duration_min%1440) throw Error('All-day recurrence duration must be whole days.');
