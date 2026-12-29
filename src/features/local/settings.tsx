@@ -8,11 +8,12 @@ import { enums } from '../../domain/enums';
 import { activate, backup, columns, createWorkspace, initialWorkspace, message, newId, restore, type Entry } from './service';
 import type { LocalRepository, State } from '../../lib/repository';
 
-export type Local = { repo: LocalRepository; state: State; entries: Entry[] };
+export type Local = { repo: LocalRepository; state: State; entries: Entry[];
+  offerUndo: (label: string, action: () => Promise<unknown>) => void };
 const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const warning = 'Data stays in this browser profile. Clearing site data or browser storage eviction can erase it. Export a private backup regularly.';
 
-function DataTools({ local }: { local?: Local }) {
+export function DataTools({ local }: { local?: Local }) {
   const [preview, setPreview] = useState<{ json: string; data: Backup }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,6 +62,7 @@ function DataTools({ local }: { local?: Local }) {
 function Preferences({ local }: { local?: Local }) {
   const [source] = useState(() => local?.state ?? initialWorkspace());
   const [workspace, set] = useState(source.workspace);
+  const [revision, setRevision] = useState(local?.state.revisions[source.workspace.id] ?? 0);
   const [windows, setWindows] = useState(() => source.records.availability_windows.filter(w => !w.deleted_at));
   const [domains, setDomains] = useState(() => source.records.domains.filter(d => !d.deleted_at));
   const [busy, setBusy] = useState(false);
@@ -73,8 +75,9 @@ function Preferences({ local }: { local?: Local }) {
     setError(''); setBusy(true);
     try {
       if (local) {
-        await local.repo.configure(workspace,local.state.revisions[workspace.id]!,windows,domains);
-        await activate(workspace);
+        await local.repo.configure(workspace,revision,windows,domains);
+        setRevision(revision+1);
+        await activate(workspace,false);
         setSaved(true);
       } else {
         const snapshot: Snapshot = {workspace,records:{...source.records,availability_windows:windows,domains}};
@@ -83,7 +86,7 @@ function Preferences({ local }: { local?: Local }) {
       }
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
-  return <form className="stack" onChange={() => setSaved(false)} onSubmit={e => { e.preventDefault(); void save(); }}>
+  return <form className="stack" onClick={() => setSaved(false)} onChange={() => setSaved(false)} onSubmit={e => { e.preventDefault(); void save(); }}>
     <Field label="Workspace name" required maxLength={200} value={workspace.name} onChange={e => set({...workspace,name:e.target.value})} />
     <div className="pair">
       <Field label="Time zone" required list="zones" value={workspace.timezone} onChange={e => set({...workspace,timezone:e.target.value})} />
@@ -130,7 +133,7 @@ export function Onboarding({ theme }: { theme: React.ReactNode }) {
 
 export function SettingsPage({ local, theme }: { local: Local; theme: React.ReactNode }) {
   return <><PageHeader title="Settings" /><div className="panels prefs">
-    <Card><h2>Workspace</h2><Preferences local={local} key={local.state.revisions[local.state.workspace.id]} /></Card>
+    <Card><h2>Workspace</h2><Preferences local={local} key={local.state.workspace.id} /></Card>
     <div className="stack"><Card className="stack"><h2>Appearance</h2>{theme}</Card><Card><DataTools local={local} /></Card></div>
   </div></>;
 }

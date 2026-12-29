@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import { expect, it } from 'vitest';
 import { LocalRepository } from '../../src/lib/repository';
 import { backup, initialWorkspace, newId, restore, writeTask } from '../../src/features/local/service';
@@ -46,8 +47,8 @@ it('rejects stale edits, cycles, invalid fields and cross-workspace batches', as
   await expect(writeTask(repo,state,parent,first.fields)).rejects.toThrow(/changed/);
   expect((await repo.snapshot()).revisions[parent.id]).toBe(2);
   for (const invalid of [{estimated_min:0},{title:' '},{due_date:'2027-02-29'},{priority:'urgent'},{_local_rev:1},{domain_id:newId()}]) {
-    const op = create(first.fields);
-    Object.assign(op.fields = {...first.fields}, invalid);
+    const op = create({...first.fields});
+    Object.assign(op.fields, invalid);
     await expect(repo.commit({workspace_id:repo.workspace_id,operation_id:newId(),operations:[op]})).rejects.toThrow();
   }
   repo.close();
@@ -66,6 +67,28 @@ it('checks integrity and restores a separate database with provenance', async ()
   expect((await copy.list('tasks',{})).items).toHaveLength(0);
   expect((await repo.list('tasks',{})).items).toHaveLength(1);
   repo.close(); copy.close();
+});
+
+it('adds the v2 provenance stores without replacing the v1 workspace, tasks or pending outbox',async () => {
+  const {workspace} = initialWorkspace();
+  const id = newId();
+  const db = new Dexie(`lifeaxis-${workspace.id}`);
+  db.version(1).stores({workspaces:'id',tasks:'id',revisions:'id',outbox:'batch_id'});
+  await db.table('workspaces').add(workspace);
+  await db.table('tasks').add({...blankTask('Earlier version'), id, workspace_id:workspace.id, created_at:clock.now(), updated_at:clock.now(), deleted_at:null, version:0});
+  await db.table('revisions').bulkAdd([{id:workspace.id,revision:1},{id,revision:2}]);
+  await db.table('outbox').add({batch_id:id,state:'pending'});
+  db.close();
+  const repo = new LocalRepository(workspace.id,clock);
+  const snapshot = await repo.snapshot();
+  expect(snapshot.records.import_runs).toEqual([]);
+  expect(snapshot.records.tasks[0]?.title).toBe('Earlier version');
+  expect(snapshot.revisions[id]).toBe(2);
+  repo.close();
+  const reopened = new Dexie(`lifeaxis-${workspace.id}`);
+  await reopened.open();
+  expect(await reopened.table('outbox').get(id)).toMatchObject({state:'pending'});
+  reopened.close();
 });
 
 it('uses the workspace day and previews ambiguity without inferring a deadline', () => {

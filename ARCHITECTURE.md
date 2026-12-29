@@ -1,6 +1,6 @@
 # LifeAxis — System & Software Architecture
 
-Version 1.1 | Phase 01 shell in review, feature architecture proposed | Companion: PROJECT_REQUIREMENTS.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, SECURITY.md
+Version 1.1 | Phase 02 local workspace implemented, later modules proposed | Companion: PROJECT_REQUIREMENTS.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, SECURITY.md
 
 > LifeAxis (repository: `life-axis`) is the project name for the original 2027 personal planner specification. Diagram images are original static PNGs for Markdown-viewer compatibility; explanatory text remains authoritative. Keep `assets/lifeaxis-diagrams/` alongside this document.
 
@@ -223,3 +223,15 @@ Only `/` and `GET /api/v1/health` are exposed. Test the compiled shell using Pla
 The root redirects to `/today`. A validated catch-all resolves the design map and returns a 404 for unknown pages. Dedicated routes can replace each preview when its feature is built. The shared layout holds temporary synthetic tasks in React state across navigation. Reload resets them. Only `lifeaxis.theme` uses device storage. A fixed bootstrap script applies the saved light preference before paint. Include it in the CSP hash or nonce strategy before enforcing production CSP.
 
 Use self-hosted Inter, Lucide, semantic CSS tokens and native modal dialogs with keyboard containment and focus restoration. The light primary uses `#067166` to improve text contrast on tinted surfaces. Run axe against the rendered dashboard in both themes alongside keyboard and viewport checks. Automated checks leave manual screen reader and physical device testing for the release gate. No database, wire or migration changes.
+
+### ADR 004 — Phase 02 local workspace, 2026-12-29
+
+Use a small Dexie catalog for workspace selection and a separate UUID-named IndexedDB database per workspace. Version 1 reserves core stores and version 2 adds provenance. The catalog is updated after workspace initialization because IndexedDB transactions cannot span databases. The workspace is authoritative if a catalog label becomes stale. Device theme stays separate. React holds forms and renders committed snapshots from Dexie live queries. No sync worker, auth calls or queued uploads exist.
+
+Local batches check expected revisions, write rows and revision records, then validate the resulting graph in the same transaction. Undo uses a compensating edit with a revision check. An undated inbox task is valid. Timed and date-only deadlines are mutually exclusive. Temporal resolves workspace dates and rejects locally ambiguous times. Today subtracts busy and protected intervals from availability. Scheduling and recurrence expansion remain Phase 03 work. Current queries materialize the core snapshot. Measure and narrow them before adding large roadmap datasets.
+
+### ADR 005 — Local recovery and offline shell, 2026-12-29
+
+Restore only into a new workspace. The original database is the recovery copy. Validate the strict v1 envelope, record shapes, checksum, workspace references, cycles and ranks before preview and again on confirmation. Keep child UUIDs within separate databases, replace workspace scope, initialize revisions and record import provenance. Use SHA-256 over the serialized validated payload without its checksum. This detects corruption and provides no proof of authorship. Export omits operational tables. Merge, external study adapters and CSV export follow later phases.
+
+The production build enumerates public static pages and versioned Next assets for a same-origin service worker. It caches only the install allowlist, uses the network first for navigation and leaves API, RSC and other requests uncached. Development skips registration. Service worker update coordination and storage pressure testing continue in Phase 07.

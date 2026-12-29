@@ -39,6 +39,9 @@ details { border-top: 1px solid var(--line); padding-top: 4px; }
 .task > .icon:last-child { margin-right: -8px; }
 .task > .btn { margin-top: 0; }
 .items { min-width: 0; }
+.bottom-nav .unavailable { display: none; }
+.undo-bar { position: fixed; bottom: calc(80px + env(safe-area-inset-bottom)); right: 16px; display: flex; align-items: center; gap: 10px; background: var(--color-raised); padding: 4px 8px 4px 16px; border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 6px 24px #0002; }
+.undo-bar button { color: var(--color-primary); }
 .items .empty { color: var(--color-muted); }
 .date span { min-width: 0; }
 .deadline { min-height: 48px; flex-wrap: wrap; }

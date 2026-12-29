@@ -50,7 +50,8 @@ export function TaskEditor({ local, task, close, rank }: { local: Local; task?: 
     <form className="stack" onSubmit={async e => {
       e.preventDefault(); wait(true); fail('');
       try {
-        const fields = { ...draft, ...deadline(date,time,zone), tags:tags.split(',').map(t => t.trim()).filter(Boolean),
+        const unchangedTime = draft.due_at && dateAt(draft.due_at,zone)===date && zoned(draft.due_at,zone).toPlainTime().toString({smallestUnit:'minute'})===time;
+        const fields = { ...draft, ...(unchangedTime ? {} : deadline(date,time,zone)), tags:tags.split(',').map(t => t.trim()).filter(Boolean),
           completed_at:draft.status==='done' ? draft.completed_at ?? now() : null };
         await writeTask(local.repo,source,task,fields); close();
       } catch (e) { fail(message(e)); } finally { wait(false); }
@@ -98,7 +99,14 @@ export function TaskList({ local, tasks, edit, empty }: { local: Local; tasks: T
   const today = dateAt(now(),zone);
   async function apply(t: Task, change: TaskFields | 'delete' | 'restore') {
     wait(true); fail('');
-    try { await writeTask(repo,trash?.state ?? state,t,change); confirm(null); }
+    try {
+      const result = await writeTask(repo,trash?.state ?? state,t,change);
+      const revision = result.revisions[0]!.local_revision;
+      const label = change==='delete' ? 'Moved to trash' : change==='restore' ? 'Task restored' : change.status==='done' ? 'Task completed' : 'Task updated';
+      const rollback = change==='delete' ? 'restore' : change==='restore' ? 'delete' : editable(t);
+      local.offerUndo(label,() => writeTask(repo,{...state,revisions:{[t.id]:revision}},t,rollback));
+      confirm(null);
+    }
     catch (e) { fail(message(e)); } finally { wait(false); }
   }
   return <div className="items" aria-busy={busy}>

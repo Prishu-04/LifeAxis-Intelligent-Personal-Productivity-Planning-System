@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { Bell, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleUserRound, Dumbbell, Ellipsis, FlaskConical, FolderKanban, GraduationCap, Keyboard, LayoutDashboard, ListChecks, Menu, Moon, NotebookPen, PanelLeft, Plus, Repeat2, Search, Settings, SquareCheckBig, Sun, Target, Timer, type LucideIcon } from 'lucide-react';
 import { destinations, groups } from '@/features/preview/routes';
 import { directory, message as errorMessage, now } from '@/features/local/service';
-import { type Local, Onboarding } from '@/features/local/settings';
+import { type Local, DataTools, Onboarding } from '@/features/local/settings';
 import { TaskEditor } from '@/features/local/tasks';
 import type { Task } from '@/domain/entities';
 import type { Instant } from '@/domain/time';
@@ -102,6 +102,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [local, setLocal] = useState<Local | null>();
   const [current, tick] = useState<Instant>();
   const [failure, setFailure] = useState('');
+  const [undo,setUndo] = useState<{label: string; action: () => Promise<unknown>} | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null),15000);
+    return () => clearTimeout(timer);
+  },[undo]);
   const [draft, setDraft] = useState<{ task?: Task; rank?: number }>({});
   const [panel, open] = useState<Panel | null>(null);
   const [message, notify] = useState('');
@@ -113,7 +119,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     directory().then(({entries,repository:repo}) => {
       if (disposed) return repo?.close();
       if (!repo) return setLocal(null);
-      const subscription = repo.subscribe(state => { if (!disposed) setLocal({entries,repo,state}); },fail);
+      const subscription = repo.subscribe(state => {
+        if (!disposed) setLocal({entries,repo,state,offerUndo: (label,action) => setUndo({label,action})});
+      },fail);
       cleanup = () => { subscription.unsubscribe(); repo.close(); };
     }).catch(fail);
     const refresh = () => tick(now());
@@ -147,7 +155,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     try { localStorage.setItem('lifeaxis.theme', next); }
     catch { notify('Theme changed for this tab only. Device storage is unavailable.'); }
   }
-  if (failure) return <main><p role="alert">{failure}</p><Button onClick={() => location.reload()}>Retry opening workspace</Button></main>;
+  if (failure) return <main className="stack onboard"><h1>Workspace unavailable</h1><p role="alert">{failure}</p><Button onClick={() => location.reload()}>Retry opening workspace</Button><DataTools /></main>;
   if (local === undefined || !current) return <main role="status">Opening LifeAxis…</main>;
   if (!local) return <><Onboarding theme={<IconButton label="Change theme" onClick={changeTheme}>{light ? <Moon /> : <Sun />}</IconButton>} /><Toast message={message} /></>;
   const tasks = local.state.records.tasks.filter(t => !t.deleted_at);
@@ -169,6 +177,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <tr><td>Search</td><td>Ctrl / ⌘ + K</td></tr><tr><td>Quick add</td><td>Alt + Q</td></tr><tr><td>Shortcuts</td><td>Alt + /</td></tr><tr><td>Close dialog</td><td>Esc</td></tr>
         </Table>}
       </Dialog>}
+    {undo && <div className="undo-bar" role="status">{undo.label}<Button variant="ghost" onClick={async () => {
+      setUndo(null);
+      try { await undo.action(); } catch (e) { notify(errorMessage(e)); }
+    }}>Undo</Button></div>}
     <Toast message={message} />
   </WorkspaceContext.Provider>;
 }

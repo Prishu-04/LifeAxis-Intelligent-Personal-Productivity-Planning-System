@@ -55,12 +55,12 @@ export async function directory() {
     });
   } finally { db.close(); }
 }
-export async function activate(entry: Entry) {
+export async function activate(entry: Entry, switchTo = true) {
   const db = catalog();
   try {
     await db.transaction('rw',db.tables,async () => {
       await db.table('workspaces').put({ id: uuid.parse(entry.id), name: entry.name });
-      await db.table('preferences').put({ key: 'current', id: entry.id });
+      if (switchTo) await db.table('preferences').put({ key: 'current', id: entry.id });
     });
   } finally { db.close(); }
 }
@@ -95,7 +95,7 @@ export async function restore(json: string) {
 }
 
 export function editable(t: Task): TaskFields {
-  return taskFields.parse(Object.fromEntries(Object.keys(taskFields.shape).map(key => [key, Reflect.get(t,key)])));
+  return taskFields.parse(Object.fromEntries(Object.entries(t).filter(([key]) => Object.hasOwn(taskFields.shape,key))));
 }
 export function writeTask(repo: LocalRepository, state: State, task: Task | undefined, change: TaskFields | 'delete' | 'restore') {
   const record_id = task?.id ?? newId();

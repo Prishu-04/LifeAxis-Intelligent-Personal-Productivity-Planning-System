@@ -43,7 +43,7 @@ export function parseQuickAdd(text: string, today: LocalDate) {
     const minutes = Number(n) * (unit?.toLowerCase().startsWith('h') ? 60 : 1);
     if (minutes > 0 && minutes <= 1440) {
       draft.estimated_min = minutes;
-      draft.title = draft.title.replace(token.trim(), ' ');
+      draft.title = draft.title.replace(token, ' ');
     } else ambiguous.push('Estimate must be 1–1440 minutes.');
   } else if (durations.length) ambiguous.push('Enter a single estimate in minutes.');
   if (/\b(?:at\s+\d+|\d{1,2}[:/]\d{1,2}|\d{1,2}\s*(?:am|pm)|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(text)) {
@@ -62,13 +62,14 @@ export function daySummary({ workspace, records }: Snapshot, now: Instant) {
   const local = (t: string) => day.toPlainDateTime(t).toZonedDateTime(workspace.timezone).epochMilliseconds;
   const windows = records.availability_windows.filter(w => !w.deleted_at && w.weekdays.includes(day.dayOfWeek)
     && (!w.start_date || w.start_date <= today) && (!w.end_date || w.end_date >= today));
-  const blocks = records.calendar_blocks.filter(b => !b.deleted_at && b.status === 'planned' && b.kind !== 'actual')
+  const buffer = workspace.settings.buffer_min * 60000;
+  const planned = records.calendar_blocks.filter(b => !b.deleted_at && b.status === 'planned' && b.kind !== 'actual')
     .map(b => ({ ...b, start: b.start_at ? Date.parse(b.start_at) : Temporal.PlainDate.from(b.start_date!).toZonedDateTime(workspace.timezone).epochMilliseconds,
       end: b.end_at ? Date.parse(b.end_at) : Temporal.PlainDate.from(b.end_date!).toZonedDateTime(workspace.timezone).epochMilliseconds }))
-    .filter(b => b.end > current.epochMilliseconds).sort((a,b) => a.start - b.start);
-  const buffer = workspace.settings.buffer_min * 60000;
+    .filter(b => b.end + buffer > current.epochMilliseconds).sort((a,b) => a.start - b.start);
+  const blocks = planned.filter(b => b.end > current.epochMilliseconds);
   const spans = [...windows.map(w => ({ start: local(w.start_local), end: local(w.end_local), busy: w.is_protected })),
-    ...blocks.filter(b => b.start < tomorrow && b.end > midnight).map(b => ({ start: b.start-buffer, end: b.end+buffer, busy: true }))];
+    ...planned.filter(b => b.start-buffer < tomorrow && b.end+buffer > midnight).map(b => ({ start: b.start-buffer, end: b.end+buffer, busy: true }))];
   const from = Math.max(current.epochMilliseconds, local(workspace.settings.daily_start));
   const to = local(workspace.settings.daily_end);
   const points = [from, to, ...spans.flatMap(s => [s.start,s.end])].sort((a,b) => a-b);

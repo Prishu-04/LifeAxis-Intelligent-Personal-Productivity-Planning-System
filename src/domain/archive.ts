@@ -4,6 +4,7 @@ import { uuid, type UUID } from './ids';
 import { instant } from './time';
 
 export const archiveLimit = 20 * 1024 * 1024;
+const recordLimit = 50000;
 export const recordsSchema = z.strictObject({
   domains: entitySchemas.domains.array(), tasks: entitySchemas.tasks.array(),
   availability_windows: entitySchemas.availability_windows.array(), calendar_blocks: entitySchemas.calendar_blocks.array(),
@@ -27,11 +28,18 @@ export function validateLinks({ workspace, records }: Snapshot) {
   const domains = live(records.domains);
   if (new Set(domains.map(d => d.slug)).size !== domains.length) throw Error('Domain already exists.');
   const domainIds = new Set(domains.map(d => d.id));
+  if (Object.keys(workspace.settings.mode_weights).some(key => !domainIds.has(uuid.parse(key)))) throw Error('Invalid mode domain.');
+  const allDomainIds = new Set(records.domains.map(d => d.id));
+  const allTasks = new Set(records.tasks.map(t => t.id));
+  for (const row of [...records.tasks,...records.calendar_blocks]) {
+    const link = 'task_id' in row ? row.task_id : row.parent_task_id;
+    if ((row.domain_id && !allDomainIds.has(row.domain_id)) || (link && !allTasks.has(link))) throw Error('Invalid task or domain reference.');
+    if (row.domain_id && !domainIds.has(row.domain_id)) throw Error('This domain is in use. Unlink its tasks and events first.');
+  }
   const tasks = new Map(live(records.tasks).map(t => [t.id, t]));
   const ranks = new Set<string>();
   const checked = new Set<UUID>();
   for (const t of tasks.values()) {
-    if (t.domain_id && !domainIds.has(t.domain_id)) throw Error('Missing domain.');
     if (t.top_rank && t.status !== 'archived') {
       const key = `${t.top_date}-${t.top_rank}`;
       if (ranks.has(key)) throw Error('That priority slot is already taken. Choose a free slot.');
@@ -53,7 +61,6 @@ export function validateLinks({ workspace, records }: Snapshot) {
   }
   const runs = new Set(live(records.import_runs).map(r => r.id));
   const imported = new Set<UUID>();
-  const allTasks = new Set(records.tasks.map(t => t.id));
   for (const k of records.import_keys) {
     if (!runs.has(k.import_run_id) || !allTasks.has(k.entity_id) || imported.has(k.external_key)) throw Error('Invalid or duplicate import reference.');
     imported.add(k.external_key);
@@ -69,6 +76,7 @@ async function digest(payload: Omit<Backup, 'checksum'>) {
 export async function exportBackup(data: Snapshot, exportId: UUID, exportedAt: z.infer<typeof instant>) {
   const payload = { ...snapshotSchema.parse(data), schemaVersion: 1 as const, exportId, exportedAt };
   validateLinks(payload);
+  if (Object.values(payload.records).reduce((sum, rows) => sum+rows.length,0) > recordLimit) throw Error('Backup exceeds the 50,000 record restore limit.');
   const json = JSON.stringify({ ...payload, checksum: await digest(payload) });
   if (new Blob([json]).size > archiveLimit) throw Error('Backup exceeds the 20 MiB restore limit. No data changed.');
   return json;
@@ -78,6 +86,10 @@ export async function previewRestore(json: string): Promise<Backup> {
   if (new Blob([json]).size > archiveLimit) throw Error('Backup exceeds 20 MiB.');
   let raw: unknown;
   try { raw = JSON.parse(json); } catch { throw Error('Could not read this JSON file.'); }
+  if (raw && typeof raw === 'object' && 'records' in raw && raw.records && typeof raw.records === 'object') {
+    const count = Object.values(raw.records).reduce((sum: number, rows: unknown) => sum + (Array.isArray(rows) ? rows.length : 0),0);
+    if (count > recordLimit) throw Error('Backup exceeds 50,000 records.');
+  }
   const result = envelope.safeParse(raw);
   if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1 export.');
   const { checksum, ...payload } = result.data;

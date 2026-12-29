@@ -6,7 +6,7 @@
 
 LifeAxis is a proposed local-first Progressive Web App (PWA) that brings daily planning, academic learning, research, career development and personal goals into a single workspace. It is designed to help users build realistic schedules, protect important commitments and measure meaningful progress—not merely check off tasks.
 
-> **Project status** — The Phase 01 workspace is ready for design review. Today, Tasks, Calendar and Study display synthetic examples. Only the theme preference survives a reload.
+> **Project status** — Phase 02 provides a local workspace, tasks, Today, read-only planned events, settings, JSON backup and restore, and the offline shell. Later modules remain planned. This build uses no account or remote data service.
 
 ---
 
@@ -180,7 +180,13 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local URL printed by Next.js. `/` redirects to `/today` and `/api/v1/health` returns a minimal JSON response. Search pages and preview tasks with Ctrl/⌘ + K. Alt + Q opens Quick add and Alt + / shows shortcuts. Preview tasks and checkbox changes reset on reload. Use synthetic entries only. Read [AGENTS.md](AGENTS.md) before changes. The phase prompts and diagram assets are local references excluded by the existing Git rules.
+Open the local URL printed by Next.js. `/` redirects to `/today` and `/api/v1/health` returns a minimal JSON response. Create a workspace or preview a LifeAxis JSON backup. Search pages and tasks with Ctrl/⌘ + K. Alt + Q opens Quick add and Alt + / shows shortcuts. Try “Review notes tomorrow for 30 min”, check the draft and save. Click a task title to edit it, use the star for today's top three, or open Tasks → Show → Trash to restore a deleted task.
+
+For offline use, run `pnpm build` followed by `pnpm start` and visit the same localhost origin online once. Allow the service worker to install before disconnecting. Development mode skips registration. A first visit while offline cannot install the shell. Keep the same browser profile, scheme, hostname and port to access the same local records.
+
+Browser data can be evicted and is readable to someone with access to the unlocked profile. In Settings → Data & recovery, export a private JSON copy regularly. Store it securely outside the repository. Backups include trash, are unencrypted and have a checksum for corruption detection. Import accepts LifeAxis v1 JSON up to 20 MiB and 50,000 records. Review counts and confirm to open a new copy. Switch back to the original via Settings. No automatic merge or upload occurs.
+
+Read [AGENTS.md](AGENTS.md) before changes. Use synthetic data for development and tests. The phase prompts and diagram assets are local references excluded by the existing Git rules.
 
 ### Environment configuration
 
@@ -204,9 +210,9 @@ Each phase has its own completion gate and review.
 
 - [x] Phase 00 — Repository foundation and tooling
 
-- [ ] Phase 01 — Responsive UI, original design system and navigation (design review pending)
+- [x] Phase 01 — Responsive UI, original design system and navigation
 
-- [ ] Phase 02 — Local persistence, task management and Today dashboard
+- [x] Phase 02 — Local persistence, task management and Today dashboard
 
 - [ ] Phase 03 — Calendar, constraint-aware scheduler and focus timer
 
@@ -267,7 +273,7 @@ pnpm test:db
 
 The test strategy includes scheduling constraint tests, database integrity, offline recovery, synchronization conflicts, access isolation, responsive design, accessibility and end-to-end workflows. Use synthetic fixtures; do not put real personal records into test data.
 
-The Phase 00 local gate passed on Windows on 29 December 2026. It covered a clean frozen install, lint, type checking, 11 unit tests, contract checks, production build and six Chromium checks. Hosted CI remains unverified. Refer to [Testing](TESTING.md) for the full quality plan.
+The Phase 02 local gate passed on Windows on 29 December 2026. It covered lint, type checking, 17 unit and integration tests, contract checks, production build and 30 Chromium checks across five widths. These included offline edits and reload, backup recovery, workspace isolation, keyboard navigation and dashboard accessibility. Hosted CI and physical-device installation remain unverified. Refer to [Testing](TESTING.md) for the full quality plan.
 
 ## Privacy and Security
 

@@ -1,6 +1,6 @@
 import Dexie, { liveQuery, type Table } from 'dexie';
 import { z } from 'zod';
-import { snapshotSchema, validateLinks, type Snapshot } from '../domain/archive';
+import { recordsSchema, snapshotSchema, validateLinks, type Snapshot } from '../domain/archive';
 import { entitySchemas, workspaceSchema, type EntityMap, type RecordType, type Workspace } from '../domain/entities';
 import { uuid, type UUID } from '../domain/ids';
 import { commonColumns, version } from '../domain/schemas/common';
@@ -9,12 +9,10 @@ import type { Clock } from '../domain/time';
 
 export type State = Snapshot & { revisions: Readonly<Record<string, number>> };
 type Revision = { id: UUID; revision: number };
-const keys = Object.keys(entitySchemas).map(key => z.enum(entitySchemasKeys()).parse(key));
-function entitySchemasKeys() {
-  return ['tasks','domains','availability_windows','calendar_blocks','import_keys','import_runs'] as const satisfies readonly RecordType[];
-}
+const recordType = recordsSchema.keyof();
+const keys = recordType.options;
 const operation = z.strictObject({
-  entity_type: z.enum(entitySchemasKeys()), record_id: uuid, expected_local_revision: version, base_version: version,
+  entity_type: recordType, record_id: uuid, expected_local_revision: version, base_version: version,
   action: z.enum(['create','update','delete','restore']), fields: z.record(z.string(),z.unknown()).optional(),
 });
 const batchSchema = z.strictObject({ workspace_id: uuid, operation_id: uuid, operations: operation.array().min(1) });
@@ -37,7 +35,7 @@ export class LocalRepository implements Repository {
     this.workspaces = this.db.table('workspaces');
   }
   private table<T extends RecordType>(type: T): Table<EntityMap[T], UUID> {
-    return this.db.table(z.enum(entitySchemasKeys()).parse(type));
+    return this.db.table(recordType.parse(type));
   }
   close() { this.db.close(); }
 
