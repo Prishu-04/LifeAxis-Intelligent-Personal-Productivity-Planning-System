@@ -1,6 +1,6 @@
 # LifeAxis — System & Software Architecture
 
-Version 1.1 | Phase 00 foundation implemented, feature architecture proposed | Companion: PROJECT_REQUIREMENTS.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, SECURITY.md
+Version 1.1 | Phase 01 shell in review, feature architecture proposed | Companion: PROJECT_REQUIREMENTS.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, SECURITY.md
 
 > LifeAxis (repository: `life-axis`) is the project name for the original 2027 personal planner specification. Diagram images are original static PNGs for Markdown-viewer compatibility; explanatory text remains authoritative. Keep `assets/lifeaxis-diagrams/` alongside this document.
 
@@ -217,3 +217,9 @@ Use [the standalone Next.js ESLint plugin](https://nextjs.org/docs/app/api-refer
 Start with all documented enums, strict common columns and `domains` as the first complete row shape. Extend the typed registry alongside each feature and its validators. Avoid permissive placeholders for future entities. Inject clocks, calendar context and UUID generation into domain consumers. Keep the repository workspace-scoped. Phase 02 adds adapters, transaction checks and persistence.
 
 Only `/` and `GET /api/v1/health` are exposed. Test the compiled shell using Playwright after `pnpm build`. CI checks the enum table, implemented route inventory and absence of premature SQL migrations using tracked files. Expand contract coverage and generate OpenAPI from route schemas as the API grows. Keep optional providers unconfigured.
+
+### ADR 003 — Phase 01 workspace preview, 2026-12-29
+
+The root redirects to `/today`. A validated catch-all resolves the design map and returns a 404 for unknown pages. Dedicated routes can replace each preview when its feature is built. The shared layout holds temporary synthetic tasks in React state across navigation. Reload resets them. Only `lifeaxis.theme` uses device storage. A fixed bootstrap script applies the saved light preference before paint. Include it in the CSP hash or nonce strategy before enforcing production CSP.
+
+Use self-hosted Inter, Lucide, semantic CSS tokens and native modal dialogs with keyboard containment and focus restoration. The light primary uses `#067166` to improve text contrast on tinted surfaces. Run axe against the rendered dashboard in both themes alongside keyboard and viewport checks. Automated checks leave manual screen reader and physical device testing for the release gate. No database, wire or migration changes.

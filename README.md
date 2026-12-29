@@ -6,7 +6,7 @@
 
 LifeAxis is a proposed local-first Progressive Web App (PWA) that brings daily planning, academic learning, research, career development and personal goals into a single workspace. It is designed to help users build realistic schedules, protect important commitments and measure meaningful progress—not merely check off tasks.
 
-> **Project status** — Phase 00 adds the development shell and public health check. Planner features remain planned. No deployment or personal data is required.
+> **Project status** — The Phase 01 workspace is ready for design review. Today, Tasks, Calendar and Study display synthetic examples. Only the theme preference survives a reload.
 
 ---
 
@@ -180,7 +180,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local URL printed by Next.js. `/` shows the scaffold and `/api/v1/health` returns a minimal JSON response. Keep private files outside the checkout. Read [AGENTS.md](AGENTS.md) before changes. The phase prompts and diagram assets are local references excluded by the existing Git rules.
+Open the local URL printed by Next.js. `/` redirects to `/today` and `/api/v1/health` returns a minimal JSON response. Search pages and preview tasks with Ctrl/⌘ + K. Alt + Q opens Quick add and Alt + / shows shortcuts. Preview tasks and checkbox changes reset on reload. Use synthetic entries only. Read [AGENTS.md](AGENTS.md) before changes. The phase prompts and diagram assets are local references excluded by the existing Git rules.
 
 ### Environment configuration
 
@@ -204,7 +204,7 @@ Each phase has its own completion gate and review.
 
 - [x] Phase 00 — Repository foundation and tooling
 
-- [ ] Phase 01 — Responsive UI, original design system and navigation
+- [ ] Phase 01 — Responsive UI, original design system and navigation (design review pending)
 
 - [ ] Phase 02 — Local persistence, task management and Today dashboard
 

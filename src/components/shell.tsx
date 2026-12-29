@@ -2,6 +2,7 @@
 
 import { createContext, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { LockKeyhole } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { Bell, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleUserRound, Dumbbell, Ellipsis, FlaskConical, FolderKanban, GraduationCap, Keyboard, LayoutDashboard, ListChecks, Menu, Moon, NotebookPen, PanelLeft, Plus, Repeat2, Search, Settings, SquareCheckBig, Sun, Target, Timer, type LucideIcon } from 'lucide-react';
 import { destinations, groups } from '@/features/preview/routes';
@@ -28,7 +29,7 @@ function NavItem({ name, close }: { name: string; close?: () => void }) {
   const href = `/${name.toLowerCase()}`;
   const Icon = icons[name] ?? ListChecks;
   const content = <><Icon /><span>{name}</span></>;
-  if (!destinations.includes(name)) return <span className="nav-item" aria-disabled="true" title={`${name} unavailable`}>{content}</span>;
+  if (!destinations.includes(name)) return <span className="nav-item" aria-disabled="true" title={`${name} unavailable`}>{content}<LockKeyhole className="unavailable" /></span>;
   return <Link className="nav-item" aria-current={path === href ? 'page' : undefined} aria-label={name} href={href} title={name} onClick={close}>{content}</Link>;
 }
 
@@ -45,7 +46,7 @@ function Brand() {
   </Link>;
 }
 function Sidebar({ open }: Pick<Preview, 'open'>) {
-  return <aside><Brand /><Navigation /><Button variant="ghost" className="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => open('Keyboard shortcuts')}><Keyboard /><span>Shortcuts</span><kbd>?</kbd></Button></aside>;
+  return <aside><Brand /><Navigation /><Button variant="ghost" className="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => open('Keyboard shortcuts')}><Keyboard /><span>Shortcuts</span><kbd>Alt /</kbd></Button></aside>;
 }
 function MobileNav({ open }: Pick<Preview, 'open'>) {
   const path = usePathname();
@@ -107,12 +108,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [message]);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (panel || e.altKey || e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      if (panel || e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       if (e.ctrlKey || e.metaKey) {
         if (e.key.toLowerCase() !== 'k') return;
         e.preventDefault(); open('Search');
-      } else if (e.key === '?') open('Keyboard shortcuts');
-      else if (e.key === 'q') { e.preventDefault(); open('Quick add'); }
+      } else if (e.altKey && e.code === 'Slash') { e.preventDefault(); open('Keyboard shortcuts'); }
+      else if (e.altKey && e.code === 'KeyQ') { e.preventDefault(); open('Quick add'); }
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
@@ -143,7 +144,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           close(); notify('Added to Tasks for this preview.');
         }} />}
         {panel === 'Keyboard shortcuts' && <Table caption="Workspace shortcuts" columns={['Action', 'Keys']}>
-          <tr><td>Search</td><td>Ctrl / ⌘ + K</td></tr><tr><td>Quick add</td><td>Q</td></tr><tr><td>Shortcuts</td><td>?</td></tr><tr><td>Close dialog</td><td>Esc</td></tr>
+          <tr><td>Search</td><td>Ctrl / ⌘ + K</td></tr><tr><td>Quick add</td><td>Alt + Q</td></tr><tr><td>Shortcuts</td><td>Alt + /</td></tr><tr><td>Close dialog</td><td>Esc</td></tr>
         </Table>}
       </Dialog>}
     <Toast message={message} />

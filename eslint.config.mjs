@@ -9,7 +9,7 @@ export default defineConfig([
     plugins: { '@next/next': next },
     rules: { ...next.configs.recommended.rules, ...next.configs['core-web-vitals'].rules },
   },
-  globalIgnores(['.next/**', 'next-env.d.ts', 'test-results/**', 'playwright-report/**', 'coverage/**']),
+  globalIgnores(['.next/**', '.github/modernize/.runtime/**', 'next-env.d.ts', 'test-results/**', 'playwright-report/**', 'coverage/**']),
   { rules: { '@typescript-eslint/no-explicit-any': 'error' } },
   {
     files: ['src/domain/**/*.ts'],
