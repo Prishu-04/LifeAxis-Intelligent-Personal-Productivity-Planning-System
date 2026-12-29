@@ -2,6 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { type TaskFields, type Workspace } from './entities';
 import { localDate, instant, type Instant, type LocalDate } from './time';
 import type { Snapshot } from './archive';
+import { events, reserves } from './recurrence';
 
 export function zoned(now: Instant, zone: string) {
   return Temporal.Instant.from(now).toZonedDateTimeISO(zone);
@@ -63,10 +64,8 @@ export function daySummary({ workspace, records }: Snapshot, now: Instant) {
   const windows = records.availability_windows.filter(w => !w.deleted_at && w.weekdays.includes(day.dayOfWeek)
     && (!w.start_date || w.start_date <= today) && (!w.end_date || w.end_date >= today));
   const buffer = workspace.settings.buffer_min * 60000;
-  const planned = records.calendar_blocks.filter(b => !b.deleted_at && b.status === 'planned' && b.kind !== 'actual')
-    .map(b => ({ ...b, start: b.start_at ? Date.parse(b.start_at) : Temporal.PlainDate.from(b.start_date!).toZonedDateTime(workspace.timezone).epochMilliseconds,
-      end: b.end_at ? Date.parse(b.end_at) : Temporal.PlainDate.from(b.end_date!).toZonedDateTime(workspace.timezone).epochMilliseconds }))
-    .filter(b => b.end + buffer > current.epochMilliseconds).sort((a,b) => a.start - b.start);
+  const planned = events({workspace,records},midnight-buffer,tomorrow+buffer).filter(e=>reserves(e.block))
+    .map(e=>({...e.block,start:e.start,end:e.end})).filter(b=>b.end+buffer>current.epochMilliseconds);
   const blocks = planned.filter(b => b.end > current.epochMilliseconds);
   const spans = [...windows.map(w => ({ start: local(w.start_local), end: local(w.end_local), busy: w.is_protected })),
     ...planned.filter(b => b.start-buffer < tomorrow && b.end+buffer > midnight).map(b => ({ start: b.start-buffer, end: b.end+buffer, busy: true }))];

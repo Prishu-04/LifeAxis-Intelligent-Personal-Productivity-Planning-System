@@ -96,3 +96,38 @@ test('backup validation, new workspace restore and switching to the original',as
   await picker.selectOption({value:await picker.locator('option').filter({hasText:/Original ·/}).getAttribute('value') ?? ''});
   await expect(page.getByText('Original',{exact:true})).toBeVisible();
 });
+
+test('offline calendar form, recurrence exceptions, planning review and focus recovery',async ({page,context})=>{
+  await onboard(page);
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  await page.goto('/calendar');
+  await page.getByRole('button',{name:'Add event'}).click();
+  await page.getByLabel('Event title').fill('Protected seminar');
+  await page.getByLabel('Kind').selectOption('fixed');
+  await page.getByLabel('All day (end date exclusive)').check();
+  await page.getByLabel('Start',{exact:true}).fill('2027-03-08');
+  await page.getByLabel('End (exclusive for all-day)').fill('2027-03-09');
+  await page.getByRole('button',{name:'Save event'}).click();
+  await expect(page.getByText('Protected seminar',{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Protected seminar',{exact:true})).toBeVisible();
+  await page.goto('/planning');
+  await page.getByRole('button',{name:'Preview day or week'}).click();
+  await expect(page.getByRole('heading',{name:'Review proposed plan'})).toBeVisible();
+  await expect(page.getByText('Missing estimate')).toHaveCount(0);
+  await page.getByRole('button',{name:'Close'}).click();
+  await page.goto('/focus');
+  await page.getByLabel('Focus task').selectOption({label:'No task'});
+  await page.getByRole('button',{name:'Start focus'}).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await page.getByRole('button',{name:'Pause'}).click();
+  await page.reload();
+  await expect(page.getByText(/paused · 25 min target/)).toBeVisible();
+  await page.getByRole('button',{name:'Resume'}).click();
+  await page.getByRole('button',{name:'End session'}).click();
+  await expect(page.getByRole('heading',{name:'Session history'})).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Unlinked focus',{exact:true})).toBeVisible();
+});

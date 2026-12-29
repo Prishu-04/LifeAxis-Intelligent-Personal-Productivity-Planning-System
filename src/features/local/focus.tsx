@@ -18,7 +18,7 @@ export function focusAction(local:Pick<Local,'repo'|'state'>,session:Session|und
         task_id,topic_id:topic?uuid.parse(topic):null,domain_id:s.records.tasks.find(t=>t.id===task_id)?.domain_id??null,intervals:[{start_at:at,end_at:null}]}}]);
     }
     if(!session) throw Error('No active session.');
-    return batch(s,[{...base(state,'focus_sessions',session),action:'update',fields:transition(session,action,at)}]);
+    return batch(s,[{...base(s,'focus_sessions',session),action:'update',fields:transition(session,action,at)}]);
   });
 }
 function duration(ms:number) {

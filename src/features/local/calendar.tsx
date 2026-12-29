@@ -112,8 +112,16 @@ export function Calendar() {
   async function move(arg:EventDropArg|EventResizeDoneArg) {
     const ev=arg.event.extendedProps.event as ReturnType<typeof events>[number];
     if(!ev.row||ev.series||ev.block.kind!=='flexible'){arg.revert();notify('Recurring, fixed and protected events require the event form.');return;}
-    if(ev.block.all_day) {open({...ev,start:arg.event.start?.getTime()??ev.start,end:arg.event.end?.getTime()??ev.end},undefined,true);return;}
     if(!arg.event.start||!arg.event.end){arg.revert();return;}
+    if(ev.block.all_day) {
+      const start=localDate.parse(arg.event.startStr.slice(0,10)),end=localDate.parse(arg.event.endStr.slice(0,10));
+      try {await repo.transact(s=>{
+        const live=s.records.calendar_blocks.find(b=>b.id===ev.row?.id);
+        if(!live||s.revisions[live.id]!==state.revisions[live.id]) throw Error('Event changed.');
+        return batch(s,[{...base(s,'calendar_blocks',live),action:'update',fields:{start_date:start,end_date:end}}]);
+      });} catch(e){arg.revert();notify(message(e));}
+      return;
+    }
     const moved={...ev.block,start_at:instant.parse(arg.event.start.toISOString()),end_at:instant.parse(arg.event.end.toISOString())};
     const start=span(moved,zone);
     if(occurrences.some(item=>item.key!==ev.key&&item.block.kind!=='actual'&&item.start<start.end&&start.start<item.end)) notify('Conflict flagged. Existing fixed or protected events were not changed.');
@@ -145,7 +153,7 @@ export function Calendar() {
       setDraft(null);
     }catch(e){fail(message(e));}
   }
-  const title=state.workspace.locale==='en-IN'?'Calendar':'Calendar';
+  const title='Calendar';
   return <><PageHeader title={title} actions={<Button onClick={()=>open()}><Plus/>Add event</Button>}>
     <p>{new Intl.DateTimeFormat(state.workspace.locale,{dateStyle:'full',timeZone:zone}).format(new Date(current))} · {zone}</p></PageHeader>
     <Card className="calendar-card"><FullCalendar plugins={[dayGridPlugin,timeGridPlugin,multiMonthPlugin,interactionPlugin]} initialView="timeGridWeek" timeZone={zone}
