@@ -1,4 +1,4 @@
-import { expect,it,vi } from 'vitest';
+import { expect,it } from 'vitest';
 import 'fake-indexeddb/auto';
 import { Temporal } from '@js-temporal/polyfill';
 import { validateLinks,type Snapshot } from '../../src/domain/archive';
@@ -50,7 +50,6 @@ it('ignores scripts, handlers and JavaScript URLs in passive HTML import',()=>{
 });
 
 it('deduplicates repeated imports without overwriting mastery',async()=>{
-  vi.stubGlobal('crypto',{...crypto,subtle:globalThis.crypto.subtle,randomUUID:id});
   const data=fixture();const repo=new LocalRepository(data.workspace.id,{now:()=>Temporal.Instant.from('2027-01-01T00:00:00Z').toString() as never});
   await repo.initialize(data);
   const {previewImport,commitImport}=await import('../../src/features/local/import');
@@ -68,5 +67,5 @@ it('deduplicates repeated imports without overwriting mastery',async()=>{
   expect(after.records.study_topics).toHaveLength(1);
   expect(after.records.study_topics[0]?.status).toBe('learning');
   expect(after.records.study_topics[0]?.evidence).toBe('User authored evidence');
-  repo.close();vi.unstubAllGlobals();
+  repo.close();
 });
