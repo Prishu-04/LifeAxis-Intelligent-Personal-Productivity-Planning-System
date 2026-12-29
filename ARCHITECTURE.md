@@ -1,6 +1,8 @@
-# Pratyaksh OS 2027 — System & Software Architecture
+# LifeAxis — System & Software Architecture
 
-Version 1.0 | Proposed, not implemented | Companion: PROJECT_REQUIREMENTS.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, SECURITY.md
+Version 1.1 | Proposed, not implemented | Companion: PROJECT_REQUIREMENTS.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, SECURITY.md
+
+> LifeAxis (repository: `life-axis`) is the project name for the original 2027 personal planner specification. Diagram images are original static PNGs for Markdown-viewer compatibility; explanatory text remains authoritative. Keep `assets/lifeaxis-diagrams/` alongside this document.
 
 ## 1. Architecture decisions
 
@@ -22,24 +24,13 @@ Pin compatible stable versions in package.json/lockfile at Phase 0; verify offic
 
 ## 2. System context diagram
 
-~~~mermaid
-flowchart LR
-  U[Pratyaksh - browser / installed PWA] --> UI[Next.js UI]
-  UI --> APP[Feature application services]
-  APP --> ENG[Pure scheduling / analytics / validation]
-  APP --> REP[Repository + transaction boundary]
-  REP --> IDB[(IndexedDB / Dexie)]
-  REP --> OUT[(Local outbox)]
-  SW[Service worker - static app shell] --> UI
-  OUT --> SYNC[Optional sync client]
-  SYNC --> API[Next.js /api/v1]
-  API --> AUTH[Supabase Auth session]
-  API --> RPC[User-scoped transactions / RLS]
-  RPC --> PG[(PostgreSQL + change log)]
-  API --> AI[Optional OpenAI API]
-  API --> INT[Optional Google Calendar / GitHub read-only]
-  APP --> FILE[Local versioned import / export]
-~~~
+![System context: local-first client and optional cloud services](assets/lifeaxis-diagrams/architecture-context.png)
+
+**Figure 1 — System context.** The green area runs locally and does not require sign-in. The purple area is opt-in cloud infrastructure; arrows show dependencies and data movement.
+
+- The installed PWA/browser reaches the Next.js presentation layer, then application services and the pure domain engine.
+- The repository commits to IndexedDB and records a local outbox only when sync is enabled. Local import/export uses the application layer.
+- The optional sync client pushes/pulls via authenticated API routes, which use user-scoped transactions and PostgreSQL's change log. Optional AI and read-only integrations are server-side providers.
 
 Solid local feature paths do not depend on cloud. Service worker caches shell/static assets, not private API responses. API endpoints are invoked only for optional server-dependent features. Sensitive provider tokens and model keys never enter client storage.
 
@@ -51,42 +42,16 @@ Feature boundaries: planner/tasks/calendar/focus; study/university; goals/projec
 
 ## 4. Project flow diagram — end-to-end user and data flow
 
-~~~mermaid
-flowchart TD
-  START[Open planner] --> INIT{Workspace exists?}
-  INIT -- No --> ON[Local onboarding / optional import preview]
-  INIT -- Yes --> LOAD[Load local database]
-  ON --> LOAD
-  LOAD --> HOME[Today dashboard]
-  HOME --> CAPTURE[Quick add / task form]
-  CAPTURE --> DRAFT[Parse draft and validate]
-  DRAFT --> APPROVE{Confirm details?}
-  APPROVE -- No --> CAPTURE
-  APPROVE -- Yes --> TX[Commit entity and optional outbox atomically]
-  TX --> HOME
-  HOME --> PLAN[Inspect free time, deadlines, energy and modes]
-  PLAN --> ENGINE[Compute constraint-aware proposal]
-  ENGINE --> PREVIEW[Preview changed blocks and unscheduled reasons]
-  PREVIEW --> ACCEPT{Approve selected moves?}
-  ACCEPT -- No --> HOME
-  ACCEPT -- Yes --> VERIFY[Re-read revisions and validate constraints]
-  VERIFY -- Conflict --> PREVIEW
-  VERIFY -- Valid --> TX
-  HOME --> EXEC[Focus / task progress / mastery evidence]
-  EXEC --> TX
-  HOME --> REVIEW[Weekly and monthly analytics]
-  REVIEW --> PLAN
-  HOME --> BACKUP[Export / preview import / restore]
-  BACKUP --> TX
-  HOME --> CLOUD{Enable cloud?}
-  CLOUD -- No --> HOME
-  CLOUD -- Yes --> CONSENT[Authenticate and confirm upload scope]
-  CONSENT --> SYNC[Push outbox then pull changes]
-  SYNC --> CONFLICT{Version or constraint conflict?}
-  CONFLICT -- Yes --> RESOLVE[Compare and resolve explicitly]
-  RESOLVE --> TX
-  CONFLICT -- No --> LOAD
-~~~
+![Project flow: onboarding, Today dashboard, task capture, planning, execution, review, backup and optional sync](assets/lifeaxis-diagrams/project-flow.png)
+
+**Figure 2 — Project flow.** Each branch returns to committed local state; decisions are explicit and no proposed plan automatically changes the schedule.
+
+1. Open the planner; create or import a workspace if necessary, then load local records and open Today.
+2. Capture or edit a task, validate its draft, confirm, and commit the record plus any enabled outbox entry atomically. Cancel returns to the editor without saving.
+3. Plan the day or week: read constraints, generate a proposal, preview changed blocks and unscheduled reasons, approve selected moves, and revalidate revisions before commit. Conflict returns to preview; rejection leaves the existing schedule unchanged.
+4. Focus, log evidence and task progress; commit actual results. Weekly/monthly reviews can initiate another planning cycle.
+5. Export a backup or preview a restore/import; only a confirmed, validated restore/import writes records.
+6. If cloud sync is explicitly enabled, authenticate, confirm the upload scope, push/pull and resolve any conflicts. Reload committed records; local-only users skip this branch.
 
 ## 5. Scheduling engine
 
@@ -98,34 +63,19 @@ Energy normal/high/low adjusts discretionary minutes, max effort and domain weig
 
 Local-only mode: Dexie connection per workspace UUID; no auth network. On explicit sync enrollment bind local workspace UUID to authenticated owner's server workspace. Preview existing cloud data and local upload; choose import as new/local-to-cloud or start from cloud; never merge by accident. Account switch uses isolated DB namespace; sign-out clears auth state and removes cached cloud workspace only by explicit choice.
 
-~~~mermaid
-sequenceDiagram
-  participant UI
-  participant Repo as Local repository
-  participant DB as Dexie
-  participant S as Sync worker
-  participant API as /api/v1
-  participant PG as PostgreSQL
-  UI->>Repo: Validated create/update/delete
-  Repo->>DB: Transaction record + outbox if sync-enabled
-  DB-->>UI: Committed local state
-  S->>DB: Read pending ordered batches
-  S->>API: Push batch id, base versions, mutations
-  API->>PG: Auth + RLS + idempotent scoped transaction
-  alt Valid
-    PG-->>API: Committed new versions and change cursor
-    API-->>S: Acknowledged versions
-    S->>DB: Mark ack and reconcile local versions atomically
-  else Conflict or invalid
-    API-->>S: Conflict snapshot / validation failure
-    S->>DB: Preserve outbox and conflict record
-    S-->>UI: User-visible resolution required
-  end
-  S->>API: Pull after exclusive cursor
-  API->>PG: Read ordered workspace change log
-  PG-->>S: Committed changes / next cursor
-  S->>DB: Apply unaffected changes; preserve dirty conflicts; update cursor atomically
-~~~
+![Synchronization flow: atomic local write, optional batched push, conflict handling, pull and cursor reconciliation](assets/lifeaxis-diagrams/sync-flow.png)
+
+**Figure 3 — Synchronization and recovery.** Local commits are independent of remote availability. Push/pull steps run only for a sync-enabled workspace.
+
+| Step | Actor | Operation and outcome |
+|---|---|---|
+| 1 | UI → local repository → Dexie | Validate mutation; commit record and optional outbox entry in one transaction; update UI from committed local state. |
+| 2 | Sync worker → API | Read pending ordered batches and send batch ID, base versions and mutations. |
+| 3 | API → PostgreSQL | Authenticate, authorize scope with RLS, validate version and domain constraints, process idempotently in a scoped transaction. |
+| 4a | PostgreSQL → API → sync worker → Dexie | On success, return committed versions and change cursor. Acknowledge matching outbox operations and reconcile local versions atomically. |
+| 4b | API → sync worker → UI | On conflict or invalid data, preserve pending outbox and conflict details. Surface explicit comparison/resolution; only an approved mutation retries. |
+| 5 | Sync worker → API → PostgreSQL | Pull ordered workspace changes after the exclusive cursor (snapshot reconciliation if cursor expires). |
+| 6 | Sync worker → Dexie | Apply unaffected changes, preserve dirty conflicts and update the cursor atomically; UI reflects committed records. |
 
 Use atomic batches for schedule apply, transfer pairs, dependencies and imports; retry network/429/5xx bounded exponential backoff+jitter, pause on 401/403, no retry loop on 409/422. Single sync leader per workspace via browser coordination where available; server idempotency is ultimate duplicate protection. Local temporary revision/dirty marker separate from server version; when an earlier mutation is acked rebase a later pending mutation only if same local causal chain and no remote divergence. Merge nonconflicting changes only if demonstrably safe; else manual local/server compare. Conflict on fixed overlap is not silently last-writer-wins. Tombstones prevent resurrection; server retains ordered changes for configured retention; cursor expiry triggers snapshot reconciliation, not data loss. Enforce quotas.
 
@@ -142,8 +92,9 @@ Use atomic batches for schedule apply, transfer pairs, dependencies and imports;
 
 ## 8. Proposed repository structure
 
-~~~text
-pratyaksh-os/
+```text
+life-axis/
+  README.md
   AGENTS.md
   PROJECT_REQUIREMENTS.md
   DESIGN_SYSTEM.md
@@ -154,6 +105,8 @@ pratyaksh-os/
   TESTING.md
   SECURITY.md
   DEPLOYMENT.md
+  assets/
+    lifeaxis-diagrams/  # documentation PNGs; keep relative paths intact
   package.json
   pnpm-lock.yaml
   tsconfig.json
@@ -245,7 +198,7 @@ pratyaksh-os/
     validate-import.ts
     check-contracts.ts
     smoke-test.ts
-~~~
+```
 
 Use an installable service worker build method compatible with selected Next version; generated worker path derived at build not a copied obsolete snippet. Keep root docs alongside AGENTS.md for coding agents. No actual private study plan committed to Git. Collocate feature tests or central tests consistently.
 

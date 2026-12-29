@@ -1,6 +1,8 @@
-# Pratyaksh OS 2027 — Design System and UI Specification
+# LifeAxis — Design System and UI Specification
 
-Version 1.0 | Proposed original design | Related: PROJECT_REQUIREMENTS.md, ARCHITECTURE.md, TESTING.md
+Version 1.1 | Proposed original design | Related: PROJECT_REQUIREMENTS.md, ARCHITECTURE.md, TESTING.md
+
+> Visual reference edition. All screenshots are original static UI mockups with synthetic example data, not the implemented application or a real personal schedule. The written specifications and accessibility requirements are authoritative. Open the PNGs at full resolution for detail; retain the relative asset folder when copying these documents.
 
 ## 1. Art direction
 
@@ -29,11 +31,23 @@ Implement CSS variables and Tailwind semantic classes. Verify actual foreground/
 
 Typography: Geist/Inter, system fallback, self-host permitted fonts; tabular timer/metrics. Base 16px, body 14–16px, caption 12–13px secondary only, section title 18–20px, main h1 28–32 desktop/24 mobile, meaningful metric 28–36. Line height 1.5 body, 1.25 headings. Spacing scale 4/8/12/16/20/24/32/48px; page edge 16 mobile, 24 tablet, 32 desktop. Radii 8 controls, 12 cards, 16 major panels. Borders 1px. Subtle popover shadow. Motion 120–220ms, respect reduced-motion.
 
+### 2.1 Visual token and component reference
+
+![Dark and light colors, example controls, focus ring, status labels, and progress card](assets/lifeaxis-diagrams/tokens-components.png)
+
+**Figure 1 — Theme and component specimens.** Match the semantic token names above, not arbitrary sampled colors. The example includes the primary action, secondary action, visible keyboard focus, labeled text input, status labels and progress with an explicit denominator. Keep focus ring separate from border styling; validate contrast for each state and theme. The full token table defines additional colors not shown in the specimen.
+
 ## 3. Navigation/layout
 
 Desktop >=1280: 240px sidebar (collapse to 72), max content 1600px, global header with route, command/search, quick add, notifications, sync status, settings/profile. 12-column Today grid with 16–20px gaps. 1024–1279: compact sidebar, two main panes. 768–1023: drawer nav and 2 cards per row when legible. 360–767: one column, bottom nav Today/Calendar/Tasks/Study/More, one-tap quick add, sheets/full-screen editors; safe-area padding. Calendar mobile day default; tables card rows or accessible intentional horizontal scroll.
 
 Navigation groups: Plan (Today, Tasks, Calendar, Focus, Goals); Work (Study, University, Research, Projects, Career); Life (Habits, Fitness, Journal, Money, Travel); Review (Analytics, Settings). Hide optional disabled modules; keep settings to re-enable. Breadcrumb only on deeper details. Keyboard quick add/search and explicit help.
+
+### 3.1 Navigation map
+
+![Navigation map showing Plan, Work, Life and Review grouped routes and mobile navigation](assets/lifeaxis-diagrams/navigation-map.png)
+
+**Figure 2 — Navigation hierarchy.** The app shell provides common actions. Desktop keeps groups in the sidebar; mobile keeps key routes visible and puts secondary destinations under More. Disabled optional modules are omitted from navigation and can be enabled from Settings.
 
 ## 4. Page-by-page information architecture
 
@@ -62,11 +76,31 @@ Navigation groups: Plan (Today, Tasks, Calendar, Focus, Goals); Work (Study, Uni
 
 Details can be route-backed drawers or responsive pages; paths above are stable. No optional module permanently invisible if enabled.
 
-## 5. Desktop Today wireframe
+## 5. Today dashboard — visual references and wireframe
 
-~~~text
+### 5.1 Desktop layout
+
+![Desktop LifeAxis Today dashboard with sidebar, global actions, daily priorities and timeline](assets/lifeaxis-diagrams/today-desktop.png)
+
+**Figure 3 — Desktop Today (1440px reference).** The screen combines the 240px sidebar, global actions, capture bar, four summary cards, 7/5 timeline and priority grid, progress and deadlines. Use real data and actionable empty states, not sample numbers. Priorities remain editable; the plan action opens a preview.
+
+### 5.2 Mobile layout
+
+![Mobile LifeAxis Today screen with capture, two summary cards, top priorities, next event and bottom navigation](assets/lifeaxis-diagrams/today-mobile.png)
+
+**Figure 4 — Mobile Today (390px reference).** Prioritize date, capture, progress, top priorities and next event. Content below the first viewport is scrollable. Keep navigation reachable, allow optional cards below the fold, and open editors in sheets or pages. Preserve 44px target sizes and safe-area spacing in implementation; the illustrated mockup is a visual reference, not proof of accessibility.
+
+### 5.3 Weekly calendar
+
+![Weekly calendar with domain-accented time blocks, fixed and flexible event labels, and available time gaps](assets/lifeaxis-diagrams/calendar-week.png)
+
+**Figure 5 — Weekly calendar (1440px reference).** The week grid uses labeled times and readable domain accents; fixed/flexible labels are explicit. Empty space represents available time. Drag and resize are optional shortcuts, never the only editing method. A move proposal is reviewed before commit, with recurring-series scope and validation when relevant. Mobile defaults to day/agenda rather than shrinking this desktop grid.
+
+### 5.4 Text-only layout fallback
+
+```text
 +----------------+-----------------------------------------------------+
-| Pratyaksh OS   | Today         Search / Quick add        Sync        |
+| LifeAxis       | Today         Search / Quick add        Sync        |
 | Plan           | [Describe a task__________________________][Add]   |
 | Today          | [Top 3]     [Focus]    [Energy]     [Next deadline] |
 | Tasks          | +--------------------------+----------------------+ |
@@ -78,7 +112,7 @@ Details can be route-backed drawers or responsive pages; paths above are stable.
 | Settings       | [Study roadmaps] [Upcoming deadlines] [Focus]        |
 |                | [Actual vs planned] [Optional habit summary]        |
 +----------------+-----------------------------------------------------+
-~~~
+```
 
 Example only, not real schedule/metrics. Customizable optional card visibility/order; journal/finance private by default. Sync text: Local, Offline, Syncing, Synced, Conflict, Error.
 
