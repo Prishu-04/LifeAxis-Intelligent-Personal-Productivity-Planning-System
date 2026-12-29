@@ -55,11 +55,14 @@ it('prioritizes feasible work, explains missing estimate and keeps unselected pl
   const {repo,state}=await setup();
   const first=blankTask('Deadline task');first.status='todo';first.estimated_min=45;first.due_date=localDate.parse('2027-03-08');
   const second={...blankTask('No estimate'),status:'todo' as const};
+  const third={...blankTask('Second task'),status:'todo' as const,estimated_min:30};
   await writeTask(repo,state,undefined,first);const s1=await repo.snapshot();
   await writeTask(repo,s1,undefined,second);
+  await writeTask(repo,await repo.snapshot(),undefined,third);
   const at=instant.parse('2027-03-08T12:00:00Z');
   const draft=proposal(await repo.snapshot(),{first:'2027-03-08',days:1,now:at,replan:true});
   expect(draft.changes[0]?.task.title).toBe('Deadline task');
+  expect(draft.changes).toHaveLength(2);
   expect(draft.unscheduled[0]?.reason).toBe('Missing estimate');
   const undo=await applyPlan(repo,draft,[draft.changes[0]!.task.id]);
   expect((await repo.snapshot()).records.calendar_blocks).toHaveLength(1);

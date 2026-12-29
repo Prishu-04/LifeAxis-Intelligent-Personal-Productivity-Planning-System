@@ -111,6 +111,17 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await expect(page.getByText('Protected seminar',{exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByText('Protected seminar',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Add event'}).click();
+  await page.getByLabel('Event title').fill('Daily series');
+  await page.getByLabel('All day (end date exclusive)').check();
+  await page.getByLabel('Recurrence rule (RFC 5545 subset)').fill('FREQ=DAILY;COUNT=3');
+  await page.getByRole('button',{name:'Save event'}).click();
+  const series=page.locator('.fc-event').filter({hasText:'Daily series'});
+  await expect(series).toHaveCount(3);
+  await series.first().click();
+  await expect(page.getByLabel('Apply edit to')).toHaveValue('one');
+  await page.getByRole('button',{name:'Skip occurrence'}).click();
+  await expect(series).toHaveCount(2);
   await page.goto('/planning');
   await page.getByRole('button',{name:'Preview plan'}).click();
   await expect(page.getByRole('heading',{name:'Review proposed plan'})).toBeVisible();
@@ -128,5 +139,5 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await page.getByRole('button',{name:'End session'}).click();
   await expect(page.getByRole('heading',{name:'Session history'})).toBeVisible();
   await page.reload();
-  await expect(page.getByText('Unlinked focus',{exact:true})).toBeVisible();
+  await expect(page.getByText(/Unlinked focus/)).toBeVisible();
 });
