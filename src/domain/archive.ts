@@ -1,0 +1,87 @@
+import { z } from 'zod';
+import { entitySchemas, workspaceSchema } from './entities';
+import { uuid, type UUID } from './ids';
+import { instant } from './time';
+
+export const archiveLimit = 20 * 1024 * 1024;
+export const recordsSchema = z.strictObject({
+  domains: entitySchemas.domains.array(), tasks: entitySchemas.tasks.array(),
+  availability_windows: entitySchemas.availability_windows.array(), calendar_blocks: entitySchemas.calendar_blocks.array(),
+  import_runs: entitySchemas.import_runs.array(), import_keys: entitySchemas.import_keys.array(),
+});
+export type Records = z.infer<typeof recordsSchema>;
+export const snapshotSchema = z.strictObject({ workspace: workspaceSchema, records: recordsSchema });
+export type Snapshot = z.infer<typeof snapshotSchema>;
+const envelope = snapshotSchema.extend({
+  schemaVersion: z.literal(1), exportId: uuid, exportedAt: instant, checksum: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type Backup = z.infer<typeof envelope>;
+
+export function validateLinks({ workspace, records }: Snapshot) {
+  const ids = new Set<UUID>([workspace.id]);
+  for (const rows of Object.values(records)) for (const row of rows) {
+    if (row.workspace_id !== workspace.id || ids.has(row.id)) throw Error('Duplicate ID or incorrect workspace.');
+    ids.add(row.id);
+  }
+  const live = <T extends { deleted_at: string | null }>(rows: T[]) => rows.filter(r => !r.deleted_at);
+  const domains = live(records.domains);
+  if (new Set(domains.map(d => d.slug)).size !== domains.length) throw Error('Domain already exists.');
+  const domainIds = new Set(domains.map(d => d.id));
+  const tasks = new Map(live(records.tasks).map(t => [t.id, t]));
+  const ranks = new Set<string>();
+  const checked = new Set<UUID>();
+  for (const t of tasks.values()) {
+    if (t.domain_id && !domainIds.has(t.domain_id)) throw Error('Missing domain.');
+    if (t.top_rank && t.status !== 'archived') {
+      const key = `${t.top_date}-${t.top_rank}`;
+      if (ranks.has(key)) throw Error('That priority slot is already taken. Choose a free slot.');
+      ranks.add(key);
+    }
+    const path = new Set<UUID>();
+    let id: UUID | null = t.id;
+    while (id && !checked.has(id)) {
+      if (path.has(id)) throw Error('A task cannot be its own ancestor.');
+      path.add(id);
+      const parent = tasks.get(id);
+      if (!parent) throw Error('Missing parent task. Detach child tasks before moving their parent to trash.');
+      id = parent.parent_task_id;
+    }
+    path.forEach(key => checked.add(key));
+  }
+  for (const b of live(records.calendar_blocks)) {
+    if ((b.task_id && !tasks.has(b.task_id)) || (b.domain_id && !domainIds.has(b.domain_id))) throw Error('Calendar link is missing. Keep linked tasks until detached.');
+  }
+  const runs = new Set(live(records.import_runs).map(r => r.id));
+  const imported = new Set<UUID>();
+  const allTasks = new Set(records.tasks.map(t => t.id));
+  for (const k of records.import_keys) {
+    if (!runs.has(k.import_run_id) || !allTasks.has(k.entity_id) || imported.has(k.external_key)) throw Error('Invalid or duplicate import reference.');
+    imported.add(k.external_key);
+  }
+}
+
+async function digest(payload: Omit<Backup, 'checksum'>) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(hash, n => n.toString(16).padStart(2, '0')).join('');
+}
+
+export async function exportBackup(data: Snapshot, exportId: UUID, exportedAt: z.infer<typeof instant>) {
+  const payload = { ...snapshotSchema.parse(data), schemaVersion: 1 as const, exportId, exportedAt };
+  validateLinks(payload);
+  const json = JSON.stringify({ ...payload, checksum: await digest(payload) });
+  if (new Blob([json]).size > archiveLimit) throw Error('Backup exceeds the 20 MiB restore limit. No data changed.');
+  return json;
+}
+
+export async function previewRestore(json: string): Promise<Backup> {
+  if (new Blob([json]).size > archiveLimit) throw Error('Backup exceeds 20 MiB.');
+  let raw: unknown;
+  try { raw = JSON.parse(json); } catch { throw Error('Could not read this JSON file.'); }
+  const result = envelope.safeParse(raw);
+  if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1 export.');
+  const { checksum, ...payload } = result.data;
+  if (checksum !== await digest(payload)) throw Error('Checksum mismatch. Choose an intact backup.');
+  validateLinks(payload);
+  return result.data;
+}

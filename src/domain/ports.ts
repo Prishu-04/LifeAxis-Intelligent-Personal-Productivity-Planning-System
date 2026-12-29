@@ -1,7 +1,7 @@
 import type { EntityMap, RecordType, WritableFields } from './entities';
 import type { UUID } from './ids';
 
-type Mutation = {
+export type Mutation = {
   [K in RecordType]: {
     entity_type: K;
     record_id: UUID;
@@ -10,7 +10,7 @@ type Mutation = {
   } & (
     | { action: 'create'; fields: WritableFields<K>; base_version: 0 }
     | { action: 'update'; fields: Partial<WritableFields<K>> }
-    | { action: 'delete'; fields?: never }
+    | { action: 'delete' | 'restore'; fields?: never }
   )
 }[RecordType];
 
