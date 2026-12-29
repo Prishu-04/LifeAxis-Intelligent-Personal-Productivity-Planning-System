@@ -79,10 +79,11 @@ export async function commitImport(repo:LocalRepository,draft:ImportDraft) {
       const info=base(s,row.kind);
       ops.push({...info,record_id:recordId,action:'create',base_version:0,fields} as Mutation);
       const importKey=base(s,'import_keys');
-      ops.push({...importKey,action:'create',base_version:0,fields:{source_kind:'study_source',external_key:key,entity_type:row.kind,entity_id:recordId,import_run_id:runId}} as Mutation);
+      ops.push({...importKey,action:'create',base_version:0,fields:{source_kind:'study_source',external_key:row.key,entity_type:row.kind,entity_id:recordId,import_run_id:runId}} as Mutation);
     }
     const topicMap=new Map<string,UUID>();
     for(const r of values.filter(x=>x.kind==='study_topics'))topicMap.set(r.key,mapping.get(keyOf('study_topics',r.key))!);
+    const priorPairs=new Set(s.records.topic_prerequisites.filter(x=>!x.deleted_at).map(x=>`${x.topic_id}/${x.prerequisite_topic_id}`));
     for(const r of source.kind==='study'?(source.roadmaps??[]):[]) for(const m of r.modules) for(const t of m.topics) {
       const topicIndex=m.topics.indexOf(t);
       const moduleKey=m.source_key??`${r.source_key??`roadmap/${source.roadmaps?.indexOf(r)}/${r.title}`}/module/${r.modules.indexOf(m)}/${m.title}`;
@@ -91,7 +92,8 @@ export async function commitImport(repo:LocalRepository,draft:ImportDraft) {
       if(!own)continue;
       for(const prerequisite of t.prerequisites??[]) {
         const prior=topicMap.get(prerequisite);
-        if(!prior)continue;
+        if(!prior||priorPairs.has(`${own}/${prior}`))continue;
+        priorPairs.add(`${own}/${prior}`);
         const info=base(s,'topic_prerequisites');
         ops.push({...info,action:'create',base_version:0,fields:{topic_id:own,prerequisite_topic_id:prior}});
       }

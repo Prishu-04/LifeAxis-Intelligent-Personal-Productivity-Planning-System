@@ -15,22 +15,22 @@ import { commitImport,previewImport,type ImportDraft } from './import';
 
 type Topic=EntityMap['study_topics'];
 const statusLabel=(s:string)=>s.replace('_',' ');
-function StudyImporter({local}:{local:Local}) {
-  const [draft,setDraft]=useState<ImportDraft|null>(null),[error,fail]=useState(''),[busy,wait]=useState(false),[result,done]=useState('');
+export function SourceImporter({local}:{local:Local}) {
+  const [draft,setDraft]=useState<ImportDraft|null>(null),[error,fail]=useState(''),[busy,wait]=useState(false),[result,done]=useState(''),[recoverySaved,saved]=useState(false);
   async function choose(file?:File) {
-    setDraft(null);fail('');done('');if(!file)return;
+    setDraft(null);fail('');done('');saved(false);if(!file)return;
     try {const raw=await file.text(),source=parseStudySource(file.name,raw);setDraft(await previewImport(local.repo,file.name,await checksum(raw),source));}
     catch(e){fail(message(e));}
   }
-  return <Card className="stack"><SectionHeader title="Import a study plan"/><p>JSON, CSV, or passive HTML only. Scripts and inline handlers are discarded. Preview is required; duplicate source keys never overwrite progress.</p>
-    <Field label="Study source file" type="file" accept=".json,.csv,.html,.htm,application/json,text/csv,text/html" onChange={e=>void choose(e.target.files?.[0])}/>
+  return <Card className="stack"><SectionHeader title="Import source"/><p>JSON, CSV, or passive HTML. Scripts and inline handlers are discarded. Preview is required; duplicate source keys never overwrite progress.</p>
+    <Field label="Study or university source file" type="file" accept=".json,.csv,.html,.htm,application/json,text/csv,text/html" onChange={e=>void choose(e.target.files?.[0])}/>
     {error&&<p role="alert">{error}</p>}{result&&<p role="status">{result}</p>}
     {draft&&<Dialog title="Review source import" close={()=>!busy&&setDraft(null)}><div className="stack">
       <p><b>{draft.filename}</b> · SHA-256 {draft.checksum.slice(0,16)}…</p>
       <p>New records: {Object.entries(draft.counts).map(([k,v])=>`${k} ${v}`).join(' · ')||'none'} · Duplicates skipped: {draft.duplicates}</p>
       <p>Recovery snapshot prepared ({Math.round(draft.recovery.length/1024)} KiB). Existing records, including mastery, will not be overwritten.</p>
-      <a download={`lifeaxis-recovery-${draft.checksum.slice(0,12)}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(draft.recovery)}`}>Download recovery snapshot</a>
-      <Button loading={busy} onClick={async()=>{wait(true);try{await commitImport(local.repo,draft);setDraft(null);done('Import committed. A recovery snapshot was prepared before the write.');}catch(e){fail(message(e));}finally{wait(false);}}}>Import new records</Button>
+      <a download={`lifeaxis-recovery-${draft.checksum.slice(0,12)}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(draft.recovery)}`} onClick={()=>saved(true)}>Download recovery snapshot</a>
+      <Button loading={busy} disabled={!recoverySaved} onClick={async()=>{wait(true);try{await commitImport(local.repo,draft);setDraft(null);done('Import committed. Recovery snapshot downloaded before the write.');}catch(e){fail(message(e));}finally{wait(false);}}}>Import new records</Button>
     </div></Dialog>}
   </Card>;
 }
@@ -121,9 +121,9 @@ export function Study({local,current,detail}:{local:Local;current:Instant;detail
       <Card className="stat"><div className="stat-label"><Target/> Mastered</div><strong>{topics.length?Math.round(mastered/topics.length*100):0}%</strong><small>{mastered} independently evidenced</small></Card>
       <Card className="stat"><div className="stat-label"><GraduationCap/> Mock average</div><strong>{mockAverage===null?'—':`${Math.round(mockAverage*100)}%`}</strong><small>{data.mock_tests.length} tests · marks / total</small></Card>
       <Card className="stat"><div className="stat-label">Revision due</div><strong>{due.length}</strong><small>Review dates reached</small></Card></div>
-    {!roadmaps.length?<><Card className="stack"><h2>No imported study plan</h2><EmptyState>Import a source you’re authorized to use, or explore the labeled synthetic demo fixture.</EmptyState><StudyImporter local={local}/></Card></>:<div className="study-grid">
+    {!roadmaps.length?<><Card className="stack"><h2>No imported study plan</h2><EmptyState>Import a source you’re authorized to use, or explore the labeled synthetic demo fixture.</EmptyState><SourceImporter local={local}/></Card>:<div className="study-grid">
       <Card className="stack"><SectionHeader title="Roadmaps"/>{roadmaps.map(r=><button key={r.id} className="topic-row" aria-pressed={domain===r.id} onClick={()=>choose(domain===r.id?'':r.id)}><span><b>{r.title}</b><small>{modules.filter(m=>m.roadmap_id===r.id).length} modules · {topics.filter(t=>modules.some(m=>m.roadmap_id===r.id&&m.id===t.module_id)).length} topics</small></span><ArrowRight/></button>)}
-      <StudyImporter local={local}/></Card>
+      <SourceImporter local={local}/></Card>
       <Card className="stack"><div className="filters"><Field label="Search study" type="search" value={query} onChange={e=>search(e.target.value)}/><Field label="Filter status" kind="select" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All</option><option value="due">Review due</option>{enums.topic_status.options.map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}</Field></div>
         <SectionHeader title={detail?'Ordered topic hierarchy':'Topics'}/>{visible.length?roadmaps.filter(r=>!domain||r.id===domain).map(r=><section key={r.id}><h2>{r.title}</h2>{modules.filter(m=>m.roadmap_id===r.id).sort((a,b)=>a.sort_order-b.sort_order).map(m=><div key={m.id}><h3>{m.title}</h3>{visible.filter(t=>t.module_id===m.id).sort((a,b)=>a.sort_order-b.sort_order).map(renderTopic)}</div>)}</section>):<EmptyState>No matching topics.</EmptyState>}
       </Card></div>}

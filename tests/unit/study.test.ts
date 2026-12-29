@@ -49,6 +49,18 @@ it('ignores scripts, handlers and JavaScript URLs in passive HTML import',()=>{
   expect(JSON.stringify(source)).not.toMatch(/alert|onclick|script/i);
 });
 
+it('parses a labeled large roadmap fixture without changing its source order',()=>{
+  let next=0;
+  const roadmaps=Array.from({length:49},(_,d)=>({source_key:`synthetic/domain/${d}`,title:`Synthetic domain ${d}`,modules:d<14?[{source_key:`synthetic/module/${d}`,title:`Synthetic system module ${d}`,topics:Array.from({length:d<13?70:69},()=>{const index=next++;return {source_key:`synthetic/topic/${index}`,title:`Synthetic AI topic ${index}`};})}]:[]}));
+  const parsed=parseStudySource('synthetic-large.json',JSON.stringify({version:1,kind:'study',roadmaps}));
+  expect(parsed.kind).toBe('study');
+  expect(parsed.roadmaps).toHaveLength(49);
+  expect(parsed.roadmaps?.reduce((n,r)=>n+r.modules.length,0)).toBe(14);
+  expect(parsed.roadmaps?.reduce((n,r)=>n+r.modules.reduce((m,x)=>m+x.topics.length,0),0)).toBe(979);
+  expect(parsed.roadmaps?.[0]?.modules[0]?.topics[0]?.title).toBe('Synthetic topic 0-0');
+  expect(parsed.roadmaps?.[0]?.modules[0]?.topics[19]?.title).toBe('Synthetic topic 0-19');
+});
+
 it('deduplicates repeated imports without overwriting mastery',async()=>{
   const data=fixture();const repo=new LocalRepository(data.workspace.id,{now:()=>Temporal.Instant.from('2027-01-01T00:00:00Z').toString() as never});
   await repo.initialize(data);

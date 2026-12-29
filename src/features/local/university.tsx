@@ -13,6 +13,7 @@ import { base,batch } from './planning';
 import { blankTask } from '../../domain/planner';
 import { message,newId } from './service';
 import { attendanceSummary } from '../../domain/university';
+import { SourceImporter } from './study';
 
 type Course=EntityMap['courses'];
 function SemesterForm({local,close}:{local:Local;close:()=>void}) {
@@ -80,6 +81,7 @@ export function University({local,current}:{local:Local;current:Instant}) {
     catch(e){fail(message(e));}
   }
   return <><PageHeader title="University" actions={<Button onClick={()=>setModal('semester')}><Plus/>Add semester</Button>}><p>Timetable conflicts remain visible. No class is shifted automatically.</p></PageHeader>
+    <SourceImporter local={local}/>
     {!selected?<Card><EmptyState>No semester recorded. Add one or import an approved timetable file.</EmptyState></Card>:<>
       <Card className="stack"><div className="pair"><Field label="Semester" kind="select" value={selected.id} onChange={e=>setSemester(active.find(s=>s.id===e.target.value)??null)}>{active.map(s=><option key={s.id} value={s.id}>{s.title} · {s.academic_year} · {s.start_date}–{s.end_date}</option>)}</Field><Button onClick={()=>setModal('course')}><Plus/>Add course</Button></div>
       <p>{blocks.length} scheduled class/lab events · {records.attendance.filter(a=>!a.deleted_at).length} attendance records</p></Card>

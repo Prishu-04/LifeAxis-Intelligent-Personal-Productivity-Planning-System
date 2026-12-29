@@ -53,6 +53,14 @@ export function parseStudySource(filename:string,content:string):Source {
   }
   if(ext==='csv') {
     const rows=parseCSV(content);
+    if(rows.some(row=>row.course_code||row.course_title)) {
+      const first=rows[0]!;
+      const semester={title:first.semester_title||'Imported semester',academic_year:first.academic_year||'Imported',term:first.term||'Imported term',
+        start_date:first.semester_start||first.start_date||'',end_date:first.semester_end||first.end_date||'',
+        courses:rows.map(row=>({source_key:row.source_key||`csv/course/${row.course_code}`,code:row.course_code||'',title:row.course_title||row.title||'',
+          ...(row.instructor?{instructor:row.instructor}:{}),...(row.room?{room:row.room}:{}),...(row.credits?{credits:Number(row.credits)}:{})}))};
+      return sourceSchema.parse({version:1,kind:'university',semester});
+    }
     const grouped=new Map<string,Map<string,Array<Record<string,string>>>>();
     for(const row of rows) {
       const domain=row.domain||row.roadmap||'Imported study';const moduleName=row.module||'Imported module';
