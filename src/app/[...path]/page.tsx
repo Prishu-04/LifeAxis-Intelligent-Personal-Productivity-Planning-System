@@ -1,6 +1,10 @@
 import { notFound } from 'next/navigation';
 import { routeTitle } from '@/features/preview/routes';
-import { Workspace } from '@/features/preview/workspace';
+import { Workspace } from '@/features/local/workspace';
+
+export function generateStaticParams() {
+  return ['today','tasks','calendar','settings','onboarding'].map(name => ({ path: [name] }));
+}
 
 type Props = { params: Promise<{ path: string[] }> };
 

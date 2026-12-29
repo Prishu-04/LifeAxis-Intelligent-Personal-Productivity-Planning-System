@@ -1,0 +1,11 @@
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+
+const build = readFileSync('.next/BUILD_ID','utf8').trim();
+const assets = readdirSync('.next/static',{ recursive:true })
+  .filter(path => /\.(js|css|woff2)$/.test(path))
+  .map(path => `/_next/static/${path.replaceAll('\\','/')}`);
+const pages = ['/today','/settings','/tasks','/calendar','/onboarding'];
+for (const page of pages) readFileSync(`.next/server/app${page}.html`);
+const files = [...pages, ...assets, '/manifest.webmanifest','/lifeaxis-192.png','/lifeaxis-512.png'];
+const source = readFileSync('src/lib/worker.js','utf8');
+writeFileSync('public/sw.js',`const cacheName=${JSON.stringify(`lifeaxis-shell-${build}`)};\nconst files=${JSON.stringify(files)};\n${source}`);

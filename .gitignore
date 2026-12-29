@@ -3,6 +3,7 @@ assets
 
 node_modules/
 .next/
+/public/sw.js
 .vercel/
 out/
 dist/

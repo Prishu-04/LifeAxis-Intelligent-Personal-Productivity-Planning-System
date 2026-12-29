@@ -73,10 +73,10 @@ export function Dialog({ title, close, children, sheet }: ModalProps) {
     };
   }, []);
   return <dialog ref={ref} className={sheet ? 'sheet' : ''} aria-labelledby={id}
-    onCancel={close} onClick={event => { if (event.target === ref.current) close(); }}
+    onCancel={event => { event.preventDefault(); close(); }} onClick={event => { if (event.target === ref.current) close(); }}
     onKeyDown={event => {
       if (event.key !== 'Tab') return;
-      const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:enabled,a[href],input:enabled,select:enabled,textarea:enabled'));
+      const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:enabled,a[href],input:enabled,select:enabled,textarea:enabled,summary')).filter(el => el.getClientRects().length);
       const first = items[0], last = items.at(-1);
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }

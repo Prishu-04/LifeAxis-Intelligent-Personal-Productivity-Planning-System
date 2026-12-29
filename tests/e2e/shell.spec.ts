@@ -2,6 +2,13 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { healthResponse } from '../../src/lib/server/health';
 
+async function onboard(page: import('@playwright/test').Page) {
+  await page.goto('/');
+  await expect(page.getByLabel('Time zone')).toHaveValue('Asia/Kolkata');
+  await page.getByRole('button',{name:'Create workspace'}).click();
+  await expect(page.getByRole('heading',{name:'Today',exact:true})).toBeVisible();
+}
+
 test('loads a credential-free shell without external requests', async ({ page, baseURL }) => {
   const external: string[] = [];
   await page.route('**/*', route => {
@@ -10,9 +17,9 @@ test('loads a credential-free shell without external requests', async ({ page, b
     external.push(url.origin);
     return route.abort();
   });
-  await page.goto('/');
+  await onboard(page);
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
-  await expect(page.getByText('Sample data')).toBeVisible();
+  await expect(page.getByText('Sample data')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   for (const colorScheme of ['dark', 'light'] as const) {
     if (colorScheme === 'light') await page.getByRole('button', { name: 'Switch to light mode' }).click();
@@ -29,7 +36,7 @@ test('loads a credential-free shell without external requests', async ({ page, b
 });
 
 test('navigates with the responsive controls and searches by keyboard', async ({ page, viewport }) => {
-  await page.goto('/today');
+  await onboard(page);
   if (viewport && viewport.width >= 1280) {
     await page.getByLabel('Collapse sidebar').click();
     await expect(page.locator('aside')).toHaveCSS('width', '72px');
@@ -48,9 +55,9 @@ test('navigates with the responsive controls and searches by keyboard', async ({
   await expect(page.getByRole('link', { name: 'Calendar', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
-test('traps focus, restores the trigger and keeps long drafts temporary', async ({ page }) => {
+test('traps focus, restores the trigger and persists confirmed long titles', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/today');
+  await onboard(page);
   const trigger = page.getByRole('button', { name: 'Quick add' });
   await expect(trigger).toHaveCSS('transition-duration', '0s');
   await trigger.focus();
@@ -60,7 +67,7 @@ test('traps focus, restores the trigger and keeps long drafts temporary', async 
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByLabel('Close', { exact: true })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('button', { name: 'Add to preview' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Review draft' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Close', { exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
@@ -71,11 +78,13 @@ test('traps focus, restores the trigger and keeps long drafts temporary', async 
   const title = 'W'.repeat(200);
   await input.fill(title);
   await input.press('Enter');
+  await page.getByRole('button',{name:'Save task'}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('link', { name: 'All tasks' }).click();
   await expect(page.getByText(title)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.reload();
-  await expect(page.getByText(title)).toHaveCount(0);
+  await expect(page.getByText(title)).toBeVisible();
 });
 
 test('health returns only the v1 envelope with fresh request IDs', async ({ request }) => {

@@ -4,7 +4,7 @@ export const groups = {
   Life: ['Habits', 'Fitness', 'Journal'],
   Review: ['Analytics', 'Settings'],
 };
-export const destinations = ['Today', 'Tasks', 'Calendar', 'Study', 'Settings'];
+export const destinations = ['Today', 'Tasks', 'Calendar', 'Settings'];
 const pages = [...Object.values(groups).flat(), 'Money', 'Travel', 'Onboarding'];
 
 export function routeTitle(path: string[]) {

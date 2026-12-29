@@ -6,7 +6,11 @@ import { LockKeyhole } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { Bell, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleUserRound, Dumbbell, Ellipsis, FlaskConical, FolderKanban, GraduationCap, Keyboard, LayoutDashboard, ListChecks, Menu, Moon, NotebookPen, PanelLeft, Plus, Repeat2, Search, Settings, SquareCheckBig, Sun, Target, Timer, type LucideIcon } from 'lucide-react';
 import { destinations, groups } from '@/features/preview/routes';
-import { priorities } from '@/features/preview/sample';
+import { directory, message as errorMessage, now } from '@/features/local/service';
+import { type Local, Onboarding } from '@/features/local/settings';
+import { TaskEditor } from '@/features/local/tasks';
+import type { Task } from '@/domain/entities';
+import type { Instant } from '@/domain/time';
 import { Button, Dialog, EmptyState, Field, IconButton, Sheet, Table, Toast } from './ui';
 
 const icons: Record<string, LucideIcon> = {
@@ -15,14 +19,16 @@ const icons: Record<string, LucideIcon> = {
   Habits: Repeat2, Fitness: Dumbbell, Journal: NotebookPen, Analytics: ChartNoAxesColumn, Settings,
 };
 type Panel = 'Navigation' | 'Search' | 'Quick add' | 'Notifications' | 'Keyboard shortcuts';
-type Preview = {
-  tasks: typeof priorities;
-  toggle: (index: number) => void;
+type Shell = {
+  tasks: Task[];
+  local: Local;
+  current: Instant;
+  edit: (task?: Task, rank?: number) => void;
   open: (panel: Panel) => void;
   light: boolean;
   changeTheme: () => void;
 };
-export const PreviewContext = createContext<Preview | null>(null);
+export const WorkspaceContext = createContext<Shell | null>(null);
 
 function NavItem({ name, close }: { name: string; close?: () => void }) {
   const path = usePathname();
@@ -45,19 +51,27 @@ function Brand() {
     </svg><span>LifeAxis</span>
   </Link>;
 }
-function Sidebar({ open }: Pick<Preview, 'open'>) {
+function Sidebar({ open }: Pick<Shell, 'open'>) {
   return <aside><Brand /><Navigation /><Button variant="ghost" className="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => open('Keyboard shortcuts')}><Keyboard /><span>Shortcuts</span><kbd>Alt /</kbd></Button></aside>;
 }
-function MobileNav({ open }: Pick<Preview, 'open'>) {
+function MobileNav({ open }: Pick<Shell, 'open'>) {
   const path = usePathname();
   return <nav className="bottom-nav" aria-label="Mobile">
     {['Today', 'Calendar', 'Tasks', 'Study'].map(name => <NavItem name={name} key={name} />)}
     <button className="nav-item" aria-current={path === '/settings' ? 'location' : undefined} onClick={() => open('Navigation')}><Ellipsis />More</button>
   </nav>;
 }
-function SyncIndicator() { return <span className="sync" role="status"><i />Local</span>; }
+function SyncIndicator() {
+  const [online,set] = useState(true);
+  useEffect(() => {
+    const update = () => set(navigator.onLine);
+    update(); window.addEventListener('online',update); window.addEventListener('offline',update);
+    return () => { window.removeEventListener('online',update); window.removeEventListener('offline',update); };
+  },[]);
+  return <span className="sync" role="status"><i />{online ? 'Local' : 'Offline'}</span>;
+}
 
-function AppHeader({ light, changeTheme, open, collapsed, collapse }: Pick<Preview, 'light' | 'changeTheme' | 'open'> & { collapsed: boolean; collapse: () => void }) {
+function AppHeader({ light, changeTheme, open, collapsed, collapse }: Pick<Shell, 'light' | 'changeTheme' | 'open'> & { collapsed: boolean; collapse: () => void }) {
   return <header>
     <IconButton className="collapse-control" label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} onClick={collapse}><PanelLeft /></IconButton>
     <IconButton className="menu-control" label="Open navigation" onClick={() => open('Navigation')}><Menu /></IconButton>
@@ -71,36 +85,44 @@ function AppHeader({ light, changeTheme, open, collapsed, collapse }: Pick<Previ
   </header>;
 }
 
-function Palette({ close, open, tasks }: Pick<Preview, 'open' | 'tasks'> & { close: () => void }) {
+function Palette({ close, open, tasks }: Pick<Shell, 'open' | 'tasks'> & { close: () => void }) {
   const [query, setQuery] = useState('');
   const matches = [...destinations.map(name => ({ name, path: `/${name.toLowerCase()}` })),
     ...tasks.map(({ title }) => ({ name: title, path: '/tasks' }))]
     .filter(({ name }) => name.toLowerCase().includes(query.toLowerCase().trim()));
-  return <><Field label="Pages and preview tasks" type="search" value={query} onChange={e => setQuery(e.target.value)} />
+  return <><Field label="Pages and tasks" type="search" value={query} onChange={e => setQuery(e.target.value)} />
     {!matches.length && <EmptyState>No matches. Try another search.</EmptyState>}
     {matches.map(({ name, path }, i) => <Link className="result" key={i} href={path} onClick={close}>{name}<ChevronRight /></Link>)}
     <Button variant="ghost" onClick={() => open('Keyboard shortcuts')}><Keyboard />Keyboard shortcuts</Button></>;
 }
 
-function QuickAdd({ add }: { add: (title: string) => void }) {
-  const [value, setValue] = useState('');
-  const [invalid, setInvalid] = useState(false);
-  return <form onSubmit={e => {
-    e.preventDefault();
-    if (!value.trim()) return setInvalid(true);
-    add(value.trim());
-  }}><p>Preview tasks appear in Tasks until you refresh this page.</p>
-    <Field label="Task title" value={value} maxLength={200} error={invalid ? 'Enter a task title.' : undefined} onChange={e => { setValue(e.target.value); setInvalid(false); }} />
-    <Button type="submit"><Plus />Add to preview</Button></form>;
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [light, setLight] = useState(false);
-  const [tasks, setTasks] = useState(priorities);
+  const [local, setLocal] = useState<Local | null>();
+  const [current, tick] = useState<Instant>();
+  const [failure, setFailure] = useState('');
+  const [draft, setDraft] = useState<{ task?: Task; rank?: number }>({});
   const [panel, open] = useState<Panel | null>(null);
   const [message, notify] = useState('');
-  const close = () => open(null);
+  const close = () => { open(null); setDraft({}); };
+  useEffect(() => {
+    let disposed = false;
+    let cleanup: (() => void) | undefined;
+    const fail = (e: unknown) => { if (!disposed) setFailure(errorMessage(e)); };
+    directory().then(({entries,repository:repo}) => {
+      if (disposed) return repo?.close();
+      if (!repo) return setLocal(null);
+      const subscription = repo.subscribe(state => { if (!disposed) setLocal({entries,repo,state}); },fail);
+      cleanup = () => { subscription.unsubscribe(); repo.close(); };
+    }).catch(fail);
+    const refresh = () => tick(now());
+    refresh(); const timer = setInterval(refresh,30000); window.addEventListener('focus',refresh);
+    if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => notify('Offline setup failed. Reload while online to retry.'));
+    }
+    return () => { disposed=true; cleanup?.(); clearInterval(timer); window.removeEventListener('focus',refresh); };
+  },[]);
   useEffect(() => { setLight(document.documentElement.dataset.theme === 'light'); }, []);
   useEffect(() => {
     const timeout = setTimeout(() => notify(''), 3500);
@@ -125,8 +147,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     try { localStorage.setItem('lifeaxis.theme', next); }
     catch { notify('Theme changed for this tab only. Device storage is unavailable.'); }
   }
-  const toggle = (index: number) => setTasks(items => items.map((item, i) => i === index ? { ...item, done: !item.done } : item));
-  return <PreviewContext.Provider value={{ tasks, toggle, open, light, changeTheme }}>
+  if (failure) return <main><p role="alert">{failure}</p><Button onClick={() => location.reload()}>Retry opening workspace</Button></main>;
+  if (local === undefined || !current) return <main role="status">Opening LifeAxis…</main>;
+  if (!local) return <><Onboarding theme={<IconButton label="Change theme" onClick={changeTheme}>{light ? <Moon /> : <Sun />}</IconButton>} /><Toast message={message} /></>;
+  const tasks = local.state.records.tasks.filter(t => !t.deleted_at);
+  function edit(task?: Task,rank?: number) { setDraft({task,rank}); open('Quick add'); }
+  return <WorkspaceContext.Provider value={{ tasks, local, current, edit, open, light, changeTheme }}>
     <a className="skip" href="#main">Skip to content</a>
     <div className={`shell ${collapsed ? 'compact' : ''}`}>
       <Sidebar open={open} />
@@ -136,17 +162,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
     {panel === 'Navigation' ? <Sheet title="Navigation" close={close}><Navigation close={close} />
       <Button variant="ghost" onClick={() => open('Notifications')}><Bell />Notifications</Button></Sheet>
-      : panel && <Dialog title={panel} close={close}>
+      : panel === 'Quick add' ? <TaskEditor local={local} {...draft} close={close} /> : panel && <Dialog title={panel} close={close}>
         {panel === 'Search' && <Palette open={open} close={close} tasks={tasks} />}
-        {panel === 'Notifications' && <EmptyState>No notifications in this preview.</EmptyState>}
-        {panel === 'Quick add' && <QuickAdd add={title => {
-          setTasks([...tasks, { title, tag: 'Preview', time: '', done: false, tone: 'teal' }]);
-          close(); notify('Added to Tasks for this preview.');
-        }} />}
+        {panel === 'Notifications' && <EmptyState>No notifications.</EmptyState>}
         {panel === 'Keyboard shortcuts' && <Table caption="Workspace shortcuts" columns={['Action', 'Keys']}>
           <tr><td>Search</td><td>Ctrl / ⌘ + K</td></tr><tr><td>Quick add</td><td>Alt + Q</td></tr><tr><td>Shortcuts</td><td>Alt + /</td></tr><tr><td>Close dialog</td><td>Esc</td></tr>
         </Table>}
       </Dialog>}
     <Toast message={message} />
-  </PreviewContext.Provider>;
+  </WorkspaceContext.Provider>;
 }

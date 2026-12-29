@@ -3,8 +3,9 @@ import '@fontsource-variable/inter';
 import { AppShell } from '@/components/shell';
 import './globals.css';
 import './workspace.css';
+import './local.css';
 
-export const metadata = { title: 'LifeAxis', robots: { index: false, follow: false } };
+export const metadata = { title: 'LifeAxis', manifest: '/manifest.webmanifest', icons: { icon: '/lifeaxis-192.png', apple: '/lifeaxis-192.png' }, robots: { index: false, follow: false } };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return <html lang="en-IN" suppressHydrationWarning><body>

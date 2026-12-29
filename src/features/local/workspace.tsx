@@ -1,0 +1,75 @@
+'use client';
+
+import { useContext, useState } from 'react';
+import Link from 'next/link';
+import { ArrowRight, BookOpen, CalendarDays, Clock3, Flag, Inbox, ListChecks, Moon, Plus, Sun, Timer } from 'lucide-react';
+import { WorkspaceContext } from '../../components/shell';
+import { Button, Card, EmptyState, Field, PageHeader, SectionHeader, StatCard } from '../../components/ui';
+import { daySummary, zoned } from '../../domain/planner';
+import { enums } from '../../domain/enums';
+import { SettingsPage } from './settings';
+import { dueLabel, statusText, TaskList } from './tasks';
+
+function TaskPage() {
+  const {local,edit} = useContext(WorkspaceContext)!;
+  const [status,filter] = useState('all');
+  const [search,find] = useState('');
+  const [priority,choose] = useState('');
+  const [domain,select] = useState('');
+  const records = local.state.records;
+  const visible = records.tasks.filter(t => (status==='trash' ? !!t.deleted_at : !t.deleted_at && (status==='all' ? t.status!=='archived' : t.status===status))
+    && (!priority || priority===t.priority) && (!domain || domain===t.domain_id)
+    && [t.title,...t.tags].join(' ').toLowerCase().includes(search.toLowerCase().trim()))
+    .sort((a,b) => b.created_at.localeCompare(a.created_at));
+  return <><PageHeader title="Tasks" actions={<Button onClick={() => edit()}><Plus />Add task</Button>} />
+    <Card><div className="filters">
+      <Field label="Search tasks" type="search" placeholder="Title or tag" value={search} onChange={e => find(e.target.value)} />
+      <Field label="Show" kind="select" value={status} onChange={e => filter(e.target.value)}>
+        <option value="all">All tasks</option>{enums.task_status.options.map(s => <option key={s} value={s}>{statusText(s)}</option>)}<option value="trash">Trash</option></Field>
+      <Field label="Priority filter" kind="select" value={priority} onChange={e => choose(e.target.value)}><option value="">All priorities</option>{enums.task_priority.options.map(p => <option key={p} value={p}>{p.toUpperCase()}</option>)}</Field>
+      <Field label="Domain filter" kind="select" value={domain} onChange={e => select(e.target.value)}><option value="">All domains</option>{records.domains.filter(d => !d.deleted_at).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</Field>
+    </div><TaskList local={local} tasks={visible} edit={edit} empty={status==='trash' ? 'Trash is empty.' : 'No matching tasks. Add a task or change the filters.'} /></Card></>;
+}
+
+export function Workspace({ title }: { title: string }) {
+  const { local, current, tasks, edit, light, changeTheme } = useContext(WorkspaceContext)!;
+  const { workspace } = local.state;
+  const zone = workspace.timezone;
+  if (title==='Settings') return <SettingsPage local={local} theme={<Button variant="secondary" onClick={changeTheme}>{light ? <Moon /> : <Sun />}Switch to {light ? 'dark' : 'light'} mode</Button>} />;
+  if (title==='Tasks') return <TaskPage />;
+  if (title!=='Today' && title!=='Calendar') return <Card><PageHeader title={title} /><EmptyState>{title==='Onboarding' ? 'Your workspace is already set up.' : 'This module is unavailable.'}</EmptyState><Link href="/today">Return to Today</Link></Card>;
+  const {today,blocks,minutes} = daySummary(local.state,current);
+  const top = tasks.filter(t => t.top_date===today && t.status!=='archived').sort((a,b) => Number(a.top_rank)-Number(b.top_rank));
+  const inbox = tasks.filter(t => t.status==='inbox');
+  const due = tasks.filter(t => (t.due_date || t.due_at) && t.status!=='done' && t.status!=='archived')
+    .sort((a,b) => (dueLabel(a,zone)! + (a.due_date?' 23:59':'')).localeCompare(dueLabel(b,zone)! + (b.due_date?' 23:59':'')));
+  const free = [1,2,3].find(n => !top.some(t => t.top_rank===n));
+  const date = new Intl.DateTimeFormat(workspace.locale,{dateStyle:'full',timeZone:zone}).format(new Date(current));
+  const timeline = <Card className="timeline"><SectionHeader title="Next planned events" />
+    {blocks.length ? <ol>{blocks.slice(0,title==='Today'?4:blocks.length).map(b => <li key={b.id} className="teal">
+      <time>{b.start_at ? zoned(b.start_at,zone).toPlainTime().toString({smallestUnit:'minute'}) : 'Day'}</time>
+      <div className="block-info"><div><b>{b.title}</b><small>{b.start_date ?? zoned(b.start_at!,zone).toPlainDate().toString()} · {b.kind}</small></div></div>
+    </li>)}</ol> : <EmptyState>No planned events. Calendar blocks from restored backups will appear here.</EmptyState>}
+    <Link href="/settings">Edit availability <ArrowRight /></Link></Card>;
+  return <><PageHeader title={title} actions={title==='Today' && <Button variant="secondary" onClick={() => edit()}><Plus />Add task</Button>}>
+    <div className="date"><CalendarDays />{date}<span>{workspace.name}</span></div></PageHeader>
+    {title==='Calendar' ? timeline : <>
+      <div className="summary">
+        <StatCard label="Top priorities" icon={<ListChecks className="teal" />} value={`${top.length} / 3`} detail={`${top.filter(t => t.status==='done').length} completed`}>{null}</StatCard>
+        <StatCard label="Inbox" icon={<Inbox className="violet" />} value={inbox.length} detail="Awaiting review">{null}</StatCard>
+        <StatCard label="Available today" icon={<Clock3 className="amber" />} value={`${Math.floor(minutes/60)}h ${minutes%60}m`} detail="Remaining in your windows">{null}</StatCard>
+        <StatCard label="Open deadlines" icon={<Flag className="rose" />} value={due.length} detail="Including overdue">{null}</StatCard>
+      </div>
+      <div className="panels">
+        <Card><SectionHeader title="Inbox"><Link href="/tasks">All tasks <ArrowRight /></Link></SectionHeader>
+          <TaskList local={local} tasks={inbox.slice(0,5)} edit={edit} empty="Your inbox is clear. Add a task when you’re ready." /></Card>
+        <Card className="priorities"><SectionHeader title="Top priorities" />
+          <TaskList local={local} tasks={top} edit={edit} empty="Star up to three tasks to focus on today." />
+          {free && <Button variant="secondary" onClick={() => edit(undefined,free)}><Plus />Add priority</Button>}</Card>
+        {timeline}
+        <Card><SectionHeader title="Upcoming deadlines" />{due.length ? due.slice(0,5).map(t => <button key={t.id} className="deadline w-full text-left" onClick={() => edit(t)}><Flag /><b>{t.title}</b><span>{dueLabel(t,zone)}</span></button>) : <EmptyState>No open deadlines.</EmptyState>}</Card>
+        <Card><h2><BookOpen /> Study roadmaps</h2><EmptyState>Study tracking is unavailable.</EmptyState></Card>
+        <Card><h2><Timer /> Focus time</h2><EmptyState>Focus tracking is unavailable.</EmptyState></Card>
+      </div></>}
+  </>;
+}
