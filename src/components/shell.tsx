@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Bell, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleUserRound, Dumbbell, Ellipsis, FlaskConical, FolderKanban, GraduationCap, Keyboard, LayoutDashboard, ListChecks, Menu, Moon, NotebookPen, PanelLeft, Plus, Repeat2, Search, Settings, SquareCheckBig, Sun, Target, Timer, type LucideIcon } from 'lucide-react';
 import { destinations, groups } from '@/features/preview/routes';
-import { deadlines, priorities } from '@/features/preview/sample';
+import { priorities } from '@/features/preview/sample';
 import { Button, Dialog, EmptyState, Field, IconButton, Sheet, Table, Toast } from './ui';
 
 const icons: Record<string, LucideIcon> = {
