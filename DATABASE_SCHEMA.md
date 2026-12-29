@@ -69,18 +69,20 @@ Phase 03 local archive schema v2 appends recurrence rules/exceptions, planner ch
 
 | Table | Fields | Constraints |
 |---|---|---|
-| roadmaps | domain_id uuid, title text, description? text, start_date? date, end_date? date, source_key? text | valid date range; unique import provenance |
-| study_modules | roadmap_id uuid, title text, description? text, sort_order int, start_date? date, end_date? date | order indexes |
-| study_topics | module_id uuid, title text, description? text, sort_order int, status enum, difficulty? int (1–5), estimated_min? int, target_start? date, target_end? date, next_review? date, resources json, evidence? text, mastered_at? instant | mastery requires evidence; date range; resources [{title,url}], validated |
-| topic_prerequisites | topic_id uuid, prerequisite_id uuid | unique live pair; not self; DAG cycle prevention |
-| study_attempts | topic_id uuid, kind text (pyq/dsa/exercise), source_ref? text, result enum, attempted_at instant, duration_min? int, notes? text | result distinguishes learning/independent solve; minutes nonnegative |
-| mock_tests | domain_id uuid, title text, taken_date date, marks? decimal, total_marks? decimal, correct? int, attempted? int, total_questions? int, duration_min? int, weak_topic_ids uuid[], notes? text | marks may be negative due to marking; total >0 if scored; marks <= total; correct <= attempted <= total_questions when provided, accuracy null when missing |
-| semesters | name text, start_date date, end_date date | valid range |
-| courses | semester_id uuid, code text, title text, instructor? text, credits? decimal, domain_id? uuid | unique live semester/code |
-| attendance_records | course_id uuid, local_date date, class_key text, status enum, note? text | unique course/date/class_key; excused excluded from eligible denominator by default |
-| assessments | course_id uuid, title text, kind text (exam/lab/assignment/project/other), due_at? instant, due_date? date, marks? decimal, max_marks? decimal, task_id? uuid, notes? text | due fields exclusive; 0 <= marks <= max if supplied; task link unique when used |
+| roadmaps | domain_id? uuid, title text, description? text, start_date? date, end_date? date, source_key? text | valid date range; source-key deduplication for imports |
+| study_modules | roadmap_id uuid, title text, description? text, sort_order int, start_date? date, end_date? date, source_key? text | preserved source order |
+| study_topics | module_id uuid, title text, description? text, sort_order int, source_key? text, status enum, difficulty? int (1–5), estimated_min? int, target_start? date, target_end? date, next_review? date, resources json, evidence? text, mastered_at? instant | date range; resources [{title,url}] restricted to HTTP(S); mastery requires 30+ character reflection and an independent solved/reviewed attempt with 30+ character notes, plus mastered prerequisites |
+| topic_prerequisites | topic_id uuid, prerequisite_topic_id uuid | no self-edge, both topics must exist, directed acyclic graph |
+| study_attempts | topic_id uuid, kind enum (gate_da/gate_cs/aptitude/dsa), source text, occurred_at instant, duration_min int, result enum, independent bool, questions_attempted? int, correct? int, marks? decimal, maximum_marks? decimal, complexity? text, notes? text | accuracy inputs are both null or both known; correct <= attempted; marks may be negative and cannot exceed maximum; DSA requires complexity |
+| mock_tests | kind enum (gate_da/gate_cs/aptitude), title text, occurred_at instant, duration_min int, marks decimal, maximum_marks decimal, questions_attempted? int, correct? int, negative_marking bool, source text, notes? text | marks may be negative; marks <= maximum; accuracy inputs are both null or both known and accuracy is not displayed when attempted count is zero or unknown |
+| semesters | title text, academic_year text, term text, start_date date, end_date date | valid inclusive range |
+| courses | semester_id uuid, title text, code text, instructor? text, room? text, credits? decimal | semester reference required |
+| attendance | course_id uuid, occurred_on date, status enum, scheduled_min int, notes? text | denominator is present + absent; excused excluded by default; no percentage until denominator is nonzero |
+| assessments | course_id uuid, title text, kind enum, due_at? instant, due_date? date, task_id? uuid, status enum, marks? decimal, maximum_marks? decimal, notes? text | due fields exclusive; task link validated; negative marks permitted, marks cannot exceed maximum |
 
-Use study_topic status distinct from task_status. Progress per roadmap = mastered topics / active topics (revision is a separate count), also show completed learning vs mastery labels. Revision updates evidence and mastered_at history; no mastery from task completion alone.
+Use study_topic status distinct from task_status. Show learning coverage (started topics / all topics) separately from evidenced mastery (mastered topics / all topics), and show due revision separately. Task completion never implies mastery. DSA lessons and independent problem attempts remain separate evidence records.
+
+Local schema v3 archives all Phase 04 entities. v1 task archives and v2 Phase 03 archives are accepted and normalized with empty Phase 04 collections. The IndexedDB v4 upgrade adds prerequisite, attempt, mock, semester, course, attendance and assessment stores and indexes. Study imports accept passive HTML, CSV and strict version 1 JSON, require a preview, prepare a downloadable recovery snapshot, use SHA-256 plus source keys, skip duplicates, and never overwrite topic progress. No scripts or event handlers are executed.
 
 ## 4. Goals, research, career and projects
 

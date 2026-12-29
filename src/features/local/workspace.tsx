@@ -2,7 +2,7 @@
 
 import { useContext, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, CalendarDays, Clock3, Flag, Inbox, ListChecks, Moon, Plus, Sun } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock3, Flag, Inbox, ListChecks, Moon, Plus, Sun } from 'lucide-react';
 import { WorkspaceContext } from '../../components/shell';
 import { Button, Card, EmptyState, Field, PageHeader, SectionHeader, StatCard } from '../../components/ui';
 import { daySummary, zoned } from '../../domain/planner';

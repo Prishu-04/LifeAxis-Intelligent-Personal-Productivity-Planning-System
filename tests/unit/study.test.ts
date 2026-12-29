@@ -2,13 +2,14 @@ import { expect,it,vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import { Temporal } from '@js-temporal/polyfill';
 import { validateLinks,type Snapshot } from '../../src/domain/archive';
-import { columns,initialWorkspace,newId } from '../../src/features/local/service';
+import { columns,initialWorkspace } from '../../src/features/local/service';
 import { parseStudySource } from '../../src/domain/study-import';
 import { attendanceSummary } from '../../src/domain/university';
 import { LocalRepository } from '../../src/lib/repository';
+import { uuid,type UUID } from '../../src/domain/ids';
 
 let sequence=0;
-const id=()=>`10000000-0000-4000-8000-${String(++sequence).padStart(12,'0')}`;
+const id=():UUID=>uuid.parse(`10000000-0000-4000-8000-${String(++sequence).padStart(12,'0')}`);
 function fixture():Snapshot {
   const state=initialWorkspace();state.records.domains=[];state.workspace.settings.mode_weights={};
   return state;
@@ -49,7 +50,7 @@ it('ignores scripts, handlers and JavaScript URLs in passive HTML import',()=>{
 });
 
 it('deduplicates repeated imports without overwriting mastery',async()=>{
-  vi.stubGlobal('crypto',{...crypto,randomUUID:id});
+  vi.stubGlobal('crypto',{...crypto,subtle:globalThis.crypto.subtle,randomUUID:id});
   const data=fixture();const repo=new LocalRepository(data.workspace.id,{now:()=>Temporal.Instant.from('2027-01-01T00:00:00Z').toString() as never});
   await repo.initialize(data);
   const {previewImport,commitImport}=await import('../../src/features/local/import');
