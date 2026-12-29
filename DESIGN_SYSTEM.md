@@ -1,0 +1,107 @@
+# Pratyaksh OS 2027 — Design System and UI Specification
+
+Version 1.0 | Proposed original design | Related: PROJECT_REQUIREMENTS.md, ARCHITECTURE.md, TESTING.md
+
+## 1. Art direction
+
+Premium calm SaaS dashboard, dark-first, subtle bento cards, restrained teal/indigo accents, colored calendar blocks and clear progress. Original visual language, not a copy of the linked planners. Light mode is first-class. No redundant headings, decorative numbering, fake badges or distracting background audio/video. Use meaningful icons with labels, readable charts, unobtrusive gradients only in optional Today header. Prioritize speed and daily readability.
+
+## 2. Semantic colour tokens
+
+| Token | Dark | Light | Purpose |
+|---|---|---|---|
+| bg | #10141C | #F4F7FB | canvas |
+| surface | #1C2433 | #FFFFFF | cards |
+| raised | #222D3D | #F0F4F8 | popover/hover |
+| border | #364357 | #CCD5E0 | dividers |
+| text | #F1F5F9 | #162130 | primary text |
+| muted | #A9B8CA | #526174 | supporting text |
+| primary | #2DD4BF | #087F73 | actions |
+| primaryText | #092822 | #FFFFFF | filled button label |
+| secondary | #818CF8 | #4F46E5 | accent |
+| info | #60A5FA | #175AA8 | info/sync |
+| success | #34D399 | #087A53 | completion |
+| warning | #FBBF24 | #946200 | conflict |
+| danger | #FB7185 | #B91C38 | delete/error |
+| focus | #67E8F9 | #1D4ED8 | focus ring |
+
+Implement CSS variables and Tailwind semantic classes. Verify actual foreground/background combinations (WCAG AA target), adjust tokens when necessary. Color is never sole indicator. Domain accents: AI/ML indigo, GATE blue, DSA teal, system design rose, college amber, research violet, projects cyan, career green, wellness emerald, money orange, personal slate. Text/icon + accent stripe preferred over saturated fills. Use accessible secondary shades in light mode.
+
+Typography: Geist/Inter, system fallback, self-host permitted fonts; tabular timer/metrics. Base 16px, body 14–16px, caption 12–13px secondary only, section title 18–20px, main h1 28–32 desktop/24 mobile, meaningful metric 28–36. Line height 1.5 body, 1.25 headings. Spacing scale 4/8/12/16/20/24/32/48px; page edge 16 mobile, 24 tablet, 32 desktop. Radii 8 controls, 12 cards, 16 major panels. Borders 1px. Subtle popover shadow. Motion 120–220ms, respect reduced-motion.
+
+## 3. Navigation/layout
+
+Desktop >=1280: 240px sidebar (collapse to 72), max content 1600px, global header with route, command/search, quick add, notifications, sync status, settings/profile. 12-column Today grid with 16–20px gaps. 1024–1279: compact sidebar, two main panes. 768–1023: drawer nav and 2 cards per row when legible. 360–767: one column, bottom nav Today/Calendar/Tasks/Study/More, one-tap quick add, sheets/full-screen editors; safe-area padding. Calendar mobile day default; tables card rows or accessible intentional horizontal scroll.
+
+Navigation groups: Plan (Today, Tasks, Calendar, Focus, Goals); Work (Study, University, Research, Projects, Career); Life (Habits, Fitness, Journal, Money, Travel); Review (Analytics, Settings). Hide optional disabled modules; keep settings to re-enable. Breadcrumb only on deeper details. Keyboard quick add/search and explicit help.
+
+## 4. Page-by-page information architecture
+
+| Route | Desktop layout and functionality | Mobile |
+|---|---|---|
+| /onboarding | Centered wizard: local workspace, timezone/theme, availability, optional import and samples, skip login | Step form |
+| /today | Date/header, quick capture, top three, focus/energy/deadline stats, schedule 7 cols + task tray 5, roadmap/deadline/insights below | Date, priorities, next event, capture, stacked cards |
+| /tasks | Filters/logical groups, inbox, list/board, task detail drawer, checklist and status | Full-screen task editor |
+| /calendar | Day/week/month/year toolbar, time grid, all-day row, lock/flexible labels, conflicts, recurring series vs occurrence, drag/resize plus accessible move form | Agenda, compact month/scroll week |
+| /focus | Large timer with linked task/topic, duration, pause/resume/stop; recent sessions | Full-screen timer |
+| /study | Domain tabs, modules/topics, progress/evidence/revision, mock/problem log, import | Domain picker + accordions |
+| /study/[roadmapId] | Ordered modules & detail, topic evidence/resources, prerequisites, revisions | Detail tabs |
+| /university | Semester/course picker, timetable, assessments, attendance and deadlines | Agenda and course cards |
+| /research | Paper cards/pipeline; stage and next action; conference tracker | Stacked cards |
+| /research/[paperId] | Tabs Overview, Literature, Experiments, Assets, Conferences/Feedback | One-tab view |
+| /career | Opportunity board/list, role/company, deadlines, stage, skill gaps and application notes | List grouped by stage |
+| /projects | Projects, selected Kanban, milestones, repo links and blockers | Grouped list with status action |
+| /goals | Year/quarter/month/week tree, measurable progress and check-ins | Accordion |
+| /habits | Weekly grid + habit cards and per-day logs | Today list plus scroll week |
+| /fitness | Workout plan, session/history and exercise/set entry | Session sheet |
+| /journal | Calendar/tag search, private editor and local save state | Full-screen editor |
+| /money | Month totals, categories/budgets, savings goals, manual entry, paired transfers | Summary + list |
+| /travel | Trips, dates, transport, budget/linked spend, notes | Trip cards |
+| /analytics | Range/filter, charts, time audit, planned/actual, mastery, weekly review | One chart per row + table |
+| /settings | Profile, Planner, Appearance, Data, Sync, Integrations, AI, Notifications, Privacy; destructive confirms | Nested settings pages |
+
+Details can be route-backed drawers or responsive pages; paths above are stable. No optional module permanently invisible if enabled.
+
+## 5. Desktop Today wireframe
+
+~~~text
++----------------+-----------------------------------------------------+
+| Pratyaksh OS   | Today         Search / Quick add        Sync        |
+| Plan           | [Describe a task__________________________][Add]   |
+| Today          | [Top 3]     [Focus]    [Energy]     [Next deadline] |
+| Tasks          | +--------------------------+----------------------+ |
+| Calendar       | | TODAY'S TIMELINE         | PRIORITIES / INBOX    | |
+| Focus          | | 09:00 Fixed class [lock] | [ ] Review GATE       | |
+| Study          | | 15:30 AI/ML              | [ ] Model experiment  | |
+| Work / Life    | | available windows        | [Plan day] [Overflow] | |
+| Review         | +--------------------------+----------------------+ |
+| Settings       | [Study roadmaps] [Upcoming deadlines] [Focus]        |
+|                | [Actual vs planned] [Optional habit summary]        |
++----------------+-----------------------------------------------------+
+~~~
+
+Example only, not real schedule/metrics. Customizable optional card visibility/order; journal/finance private by default. Sync text: Local, Offline, Syncing, Synced, Conflict, Error.
+
+## 6. Component contract
+
+| Component | States and details |
+|---|---|
+| AppShell, Sidebar, MobileNav, AppHeader | active/collapsed/drawer, landmarks, route labels, safe areas |
+| Button/IconButton | primary/secondary/ghost/destructive, hover/focus/loading/disabled, label for icon |
+| Card/StatCard/SectionHeader | data/empty/error; clear value/period/units and action; no false metrics |
+| TextInput/TextArea/Select/DateTimeField | labels, field + summary errors, keyboard parsing, required vs optional |
+| Dialog/Sheet/Popover/Toast | focus trap/restore, Escape, accessible alert, destructive scope/confirmation |
+| QuickAdd | parsed draft, ambiguous values highlighted, editable form fallback, save only after confirm |
+| TaskRow/TaskDetail/Checklist | status/priority/due/domain, edit/link, checkbox, keyboard reorder |
+| ScheduleBlock/CalendarGrid | distinguish fixed/flexible/actual, color + text, accessible move/resize dialog |
+| ProgressBar/Ring/Heatmap/ChartCard | numeric denominator/labels, empty/no-data vs zero; equivalent accessible table |
+| ProposalReview | before/after, fixed context, selected changes, warnings/unscheduled, apply/cancel/undo |
+| EnergyControl | 3 labeled choices, explain capacity; preview only, no automatic moves |
+| SyncIndicator/ConflictResolver | status, last success/retry, local/server comparison, manual merge |
+| EmptyState/ErrorState/Skeleton | actionable empty, actionable retry, no fake data |
+| NoteEditor | safe text/limited sanitized markdown; save/retry; link validation |
+| CommandPalette | local search and navigation, no secret output, confirm destructive operations |
+
+## 7. Behavior and quality
+
+Create task -> parsed draft -> user confirm -> repository commit -> toast and updated lists. Scheduler preview gives before/after changed blocks and unscheduled rationale; confirm or cancel; revalidate all selected moves. Accessible recurrence edit scope, keyboard calendar move and task board move. No hover-only actions. Charts carry exact units/periods, accessible tables. Timer announces transitions not each second. Validate dark/light contrast; block invalid input without erasing edits. Focus visible; dialogs trap and restore focus; screen readers receive error/sync state. Prefer reduced motion. Verify 360/390/768/1024/1440 screens, landscape, soft keyboard, mobile calendar scroll, long titles, empty data, max-length values and offline. Design approval required before heavy implementation; changes remain documented.
