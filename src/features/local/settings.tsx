@@ -47,7 +47,7 @@ export function DataTools({ local }: { local?: Local }) {
         });
       }} />
       {preview && <div className="stack notice"><b>Restore preview · {preview.data.workspace.name}</b>
-        <small>Schema v1 · Checksum verified · {preview.data.exportedAt}</small>
+        <small>Checksum verified · {preview.data.exportedAt} · {preview.data.records.focus_sessions.length} sessions · {preview.data.records.recurrence_rules.length} series</small>
         <p>{preview.data.records.tasks.filter(t => !t.deleted_at).length} tasks · {preview.data.records.tasks.filter(t => t.deleted_at).length} in trash · {preview.data.records.domains.length} domains · {preview.data.records.availability_windows.length} windows · {preview.data.records.calendar_blocks.length} blocks</p>
         {local?.entries.some(e => e.id === preview.data.workspace.id) && <p>This workspace already exists on this device.</p>}
         <p>A separate copy will open. Existing workspaces remain unchanged and available in Settings.</p>

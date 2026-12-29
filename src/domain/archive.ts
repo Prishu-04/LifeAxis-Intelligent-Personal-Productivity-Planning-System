@@ -5,16 +5,22 @@ import { instant } from './time';
 
 export const archiveLimit = 20 * 1024 * 1024;
 const recordLimit = 50000;
-export const recordsSchema = z.strictObject({
+const legacy = z.strictObject({
   domains: entitySchemas.domains.array(), tasks: entitySchemas.tasks.array(),
   availability_windows: entitySchemas.availability_windows.array(), calendar_blocks: entitySchemas.calendar_blocks.array(),
   import_runs: entitySchemas.import_runs.array(), import_keys: entitySchemas.import_keys.array(),
 });
+export const recordsSchema = legacy.extend({
+  recurrence_rules:entitySchemas.recurrence_rules.array(),recurrence_exceptions:entitySchemas.recurrence_exceptions.array(),
+  planner_checkins:entitySchemas.planner_checkins.array(),plan_changes:entitySchemas.plan_changes.array(),focus_sessions:entitySchemas.focus_sessions.array(),
+  roadmaps:entitySchemas.roadmaps.array(),study_modules:entitySchemas.study_modules.array(),study_topics:entitySchemas.study_topics.array(),
+});
+export const emptyPlanning = () => ({recurrence_rules:[],recurrence_exceptions:[],planner_checkins:[],plan_changes:[],focus_sessions:[],roadmaps:[],study_modules:[],study_topics:[]});
 export type Records = z.infer<typeof recordsSchema>;
 export const snapshotSchema = z.strictObject({ workspace: workspaceSchema, records: recordsSchema });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 const envelope = snapshotSchema.extend({
-  schemaVersion: z.literal(1), exportId: uuid, exportedAt: instant, checksum: z.string().regex(/^[a-f0-9]{64}$/),
+  schemaVersion: z.literal(2), exportId: uuid, exportedAt: instant, checksum: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export type Backup = z.infer<typeof envelope>;
 
@@ -56,7 +62,29 @@ export function validateLinks({ workspace, records }: Snapshot) {
     }
     path.forEach(key => checked.add(key));
   }
-  for (const b of live(records.calendar_blocks)) {
+  const rules=new Map(live(records.recurrence_rules).map(r=>[r.id,r]));
+  const replacements=new Map<string,UUID|null>();
+  for(const e of live(records.recurrence_exceptions)) {
+    const key=`${e.rule_id}/${e.occurrence_key}`;
+    if(!rules.has(e.rule_id)||replacements.has(key)) throw Error('Invalid or duplicate occurrence.');
+    replacements.set(key,e.replacement_block_id);
+  }
+  for(const b of live(records.calendar_blocks)) if(b.rule_id) {
+    const key=`${b.rule_id}/${b.occurrence_key}`;
+    if(rules.get(b.rule_id)?.timezone!==b.timezone || replacements.get(key)!==b.id) throw Error('Invalid replacement.');
+    replacements.delete(key);
+  }
+  if([...replacements.values()].some(Boolean)) throw Error('Missing replacement.');
+  const dates=live(records.planner_checkins).map(c=>c.local_date);
+  if(new Set(dates).size!==dates.length) throw Error('Duplicate daily check-in.');
+  const sessions=live(records.focus_sessions);
+  if(sessions.filter(s=>!s.ended_at).length>1) throw Error('A focus session is already active.');
+  const roadmaps=new Set(live(records.roadmaps).map(r=>r.id));
+  const modules=new Set(live(records.study_modules).map(m=>m.id));
+  const topics=new Set(live(records.study_topics).map(t=>t.id));
+  if(live(records.roadmaps).some(r=>!domainIds.has(r.domain_id))||live(records.study_modules).some(m=>!roadmaps.has(m.roadmap_id))||live(records.study_topics).some(t=>!modules.has(t.module_id))) throw Error('Invalid topic ancestry.');
+  for(const s of sessions) if((s.topic_id&&!topics.has(s.topic_id))||(s.task_id&&!allTasks.has(s.task_id))||(s.domain_id&&!domainIds.has(s.domain_id))) throw Error('Missing focus link.');
+  for (const b of [...live(records.calendar_blocks),...rules.values()]) {
     if ((b.task_id && !tasks.has(b.task_id)) || (b.domain_id && !domainIds.has(b.domain_id))) throw Error('Calendar link is missing. Keep linked tasks until detached.');
   }
   const runs = new Set(live(records.import_runs).map(r => r.id));
@@ -67,14 +95,14 @@ export function validateLinks({ workspace, records }: Snapshot) {
   }
 }
 
-async function digest(payload: Omit<Backup, 'checksum'>) {
+async function digest(payload: object) {
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(hash, n => n.toString(16).padStart(2, '0')).join('');
 }
 
 export async function exportBackup(data: Snapshot, exportId: UUID, exportedAt: z.infer<typeof instant>) {
-  const payload = { ...snapshotSchema.parse(data), schemaVersion: 1 as const, exportId, exportedAt };
+  const payload = { ...snapshotSchema.parse(data), schemaVersion: 2 as const, exportId, exportedAt };
   validateLinks(payload);
   if (Object.values(payload.records).reduce((sum, rows) => sum+rows.length,0) > recordLimit) throw Error('Backup exceeds the 50,000 record restore limit.');
   const json = JSON.stringify({ ...payload, checksum: await digest(payload) });
@@ -90,10 +118,11 @@ export async function previewRestore(json: string): Promise<Backup> {
     const count = Object.values(raw.records).reduce((sum: number, rows: unknown) => sum + (Array.isArray(rows) ? rows.length : 0),0);
     if (count > recordLimit) throw Error('Backup exceeds 50,000 records.');
   }
-  const result = envelope.safeParse(raw);
-  if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1 export.');
+  const result = z.union([envelope,envelope.extend({schemaVersion:z.literal(1),records:legacy})]).safeParse(raw);
+  if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1 or v2 export.');
   const { checksum, ...payload } = result.data;
   if (checksum !== await digest(payload)) throw Error('Checksum mismatch. Choose an intact backup.');
-  validateLinks(payload);
-  return result.data;
+  const data=envelope.parse({...result.data,schemaVersion:2,records:{...emptyPlanning(),...payload.records}});
+  validateLinks(data);
+  return data;
 }

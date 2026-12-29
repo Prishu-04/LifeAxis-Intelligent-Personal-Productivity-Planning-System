@@ -5,7 +5,7 @@ import { entitySchemas, workspaceSchema, type EntityMap, type RecordType, type W
 import { uuid, type UUID } from '../domain/ids';
 import { commonColumns, version } from '../domain/schemas/common';
 import type { ListQuery, LocalCommandBatch, LocalCommitResult, Repository } from '../domain/ports';
-import type { Clock } from '../domain/time';
+import type { Clock, Instant } from '../domain/time';
 
 export type State = Snapshot & { revisions: Readonly<Record<string, number>> };
 type Revision = { id: UUID; revision: number };
@@ -31,6 +31,8 @@ export class LocalRepository implements Repository {
       revisions: 'id', operations: 'id', outbox: 'batch_id,next_retry_at',
     });
     this.db.version(2).stores({ import_runs: 'id,source_checksum', import_keys: 'id,&[source_kind+external_key+entity_type]' });
+    this.db.version(3).stores({plan_changes:'id,proposal_id',focus_sessions:'id,started_at,status',roadmaps:'id',study_modules:'id,roadmap_id',study_topics:'id,module_id',
+      recurrence_exceptions:'id,rule_id,[rule_id+occurrence_key]',calendar_blocks:'id,start_at,start_date,task_id,rule_id'});
     this.revisions = this.db.table('revisions');
     this.workspaces = this.db.table('workspaces');
   }
@@ -81,12 +83,15 @@ export class LocalRepository implements Repository {
     return { items: rows.slice(offset,offset+limit), next_cursor: rows.length > offset+limit ? String(offset+limit) : null };
   }
 
-  async commit(input: LocalCommandBatch): Promise<LocalCommitResult> {
-    const batch = batchSchema.parse(input);
-    if (batch.workspace_id !== this.workspace_id) throw Error('Workspace mismatch.');
+  commit(input: LocalCommandBatch) { return this.transact(()=>input); }
+
+  async transact(build:(state:State,at:Instant)=>LocalCommandBatch): Promise<LocalCommitResult> {
     return this.db.transaction('rw', this.db.tables, async () => {
-      await this.db.table('operations').add({ id: batch.operation_id });
+      const state=await this.read();
       const now = this.clock.now();
+      const batch=batchSchema.parse(build(state,now));
+      if(batch.workspace_id!==this.workspace_id) throw Error('Workspace mismatch.');
+      await this.db.table('operations').add({ id: batch.operation_id });
       const revisions: LocalCommitResult['revisions'][number][] = [];
       const seen = new Set<UUID>();
       for (const op of batch.operations) {
@@ -95,6 +100,7 @@ export class LocalRepository implements Repository {
         seen.add(id);
         const table = this.table(type);
         const old = await table.get(id);
+        if(type==='focus_sessions' && old && 'ended_at' in old && old.ended_at) throw Error('Session already ended.');
         const rev = await this.revisions.get(id);
         if ((action === 'create') !== !old || !!old !== !!rev || (rev?.revision ?? 0) !== op.expected_local_revision ||
           (old?.version ?? 0) !== op.base_version || !!old?.deleted_at !== (action === 'restore')) {

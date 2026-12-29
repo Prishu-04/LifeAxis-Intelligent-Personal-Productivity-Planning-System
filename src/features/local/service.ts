@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import { z } from 'zod';
-import { exportBackup, previewRestore, type Snapshot } from '../../domain/archive';
+import { emptyPlanning, exportBackup, previewRestore, type Snapshot } from '../../domain/archive';
 import { taskFields, type Task, type TaskFields } from '../../domain/entities';
 import { uuid, type UUID } from '../../domain/ids';
 import { defaultSettings } from '../../domain/planner';
@@ -28,7 +28,7 @@ export function initialWorkspace(): Snapshot {
     workspace: { id, name: 'My workspace', owner_id: null, created_at: timestamp, updated_at: timestamp, deleted_at: null,
       version: 0, timezone: 'Asia/Kolkata', locale: 'en-IN', currency: 'INR', week_start: 1,
       enabled_modules: ['tasks','calendar'], settings: defaultSettings() },
-    records: { tasks: [], calendar_blocks: [], import_keys: [], import_runs: [],
+    records: { ...emptyPlanning(), tasks: [], calendar_blocks: [], import_keys: [], import_runs: [],
       domains: ['Study','University','Research','Projects','Career','Wellness','Personal'].map((name,i) => ({
         ...columns(id), name, slug: name.toLowerCase(), color: ['#818CF8','#FBBF24','#B0A4FF','#60A5FA','#34D399','#2DD4BF','#A9B8CA'][i] ?? '#2DD4BF', sort_order: i, active: true,
       })),

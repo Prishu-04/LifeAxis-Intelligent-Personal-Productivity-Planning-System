@@ -3,6 +3,8 @@ import { commonColumns, title } from './schemas/common';
 import { uuid } from './ids';
 import { instant, localDate } from './time';
 import { enums } from './enums';
+import { parseRule } from './recurrence';
+import { Temporal } from '@js-temporal/polyfill';
 
 const unique = (items: unknown[]) => new Set(items).size === items.length;
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -45,7 +47,39 @@ export const taskFields = z.strictObject({
   .refine(t => !!t.top_rank === !!t.top_date, 'A top priority needs a date and a rank.')
   .refine(t => (t.status === 'done') === !!t.completed_at, 'Check the completion date.');
 
-// Register complete row shapes only as their feature contracts are introduced.
+export const blockFields = z.strictObject({
+  title, kind: enums.block_kind, status: enums.block_status, start_at: instant.nullable(), end_at: instant.nullable(),
+  all_day: z.boolean(), start_date: localDate.nullable(), end_date: localDate.nullable(), timezone: zone,
+  domain_id: uuid.nullable(), task_id: uuid.nullable(), course_id: z.null(), rule_id: uuid.nullable(), occurrence_key: localDate.nullable(),
+  energy_demand: enums.energy, notes: z.string().max(20000).nullable(),
+}).refine(b => !!b.rule_id===!!b.occurrence_key && (b.all_day ? !b.start_at && !b.end_at && b.start_date && b.end_date && b.start_date < b.end_date
+  : !b.start_date && !b.end_date && b.start_at && b.end_at && Date.parse(b.start_at) < Date.parse(b.end_at)), 'Invalid calendar interval.');
+export const ruleFields = z.strictObject({
+  title, timezone:zone, dtstart_local:z.string().regex(/^\d{4}-\d\d-\d\d(?:T\d\d:\d\d)?$/), duration_min:z.int().positive().max(31*1440),
+  rule:z.string().max(256),kind:enums.block_kind,domain_id:uuid.nullable(),course_id:z.null(),task_id:uuid.nullable(),until_date:localDate.nullable(),
+}).refine(r => {
+  try {
+    const {count,until}=parseRule(r.rule);
+    const date=localDate.parse(r.dtstart_local.slice(0,10));
+    if(r.dtstart_local.includes('T')) Temporal.PlainDateTime.from(r.dtstart_local).toZonedDateTime(r.timezone,{disambiguation:'reject'});
+    else if(r.duration_min%1440) return false;
+    return !(r.until_date && (count || until)) && (r.until_date ?? until ?? date)>=date;
+  } catch { return false; }
+},'Check the series start, duration, filters and end condition.');
+const focusFields=z.strictObject({
+  task_id:uuid.nullable(),topic_id:uuid.nullable(),domain_id:uuid.nullable(),target_min:z.int().positive().max(1440),status:enums.focus_status,
+  started_at:instant,ended_at:instant.nullable(),intervals:z.array(z.strictObject({start_at:instant,end_at:instant.nullable()})).min(1),
+}).refine(s => {
+  if(s.started_at!==s.intervals[0]?.start_at || !!s.ended_at!==(s.status==='completed'||s.status==='abandoned')) return false;
+  let cursor=Date.parse(s.started_at);
+  for(const [i,p] of s.intervals.entries()) {
+    if(Date.parse(p.start_at)<cursor || !p.end_at!==(i===s.intervals.length-1 && s.status==='running')) return false;
+    cursor=Date.parse(p.end_at ?? p.start_at);
+    if(cursor<Date.parse(p.start_at)) return false;
+  }
+  return !s.ended_at || Date.parse(s.ended_at)>=cursor;
+},'Invalid focus interval or clock change.');
+
 export const entitySchemas = {
   domains: commonColumns.extend({
     name: title,
@@ -59,13 +93,21 @@ export const entitySchemas = {
     weekdays: z.array(z.int().min(1).max(7)).min(1).max(7).refine(unique), start_local: time, end_local: time,
     start_date: localDate.nullable(), end_date: localDate.nullable(), is_protected: z.boolean(), label: title,
   }).refine(w => w.start_local < w.end_local && (!w.start_date || !w.end_date || w.start_date <= w.end_date), 'Check the window range. Split overnight windows at midnight.'),
-  calendar_blocks: commonColumns.extend({
-    title, kind: enums.block_kind, status: enums.block_status, start_at: instant.nullable(), end_at: instant.nullable(),
-    all_day: z.boolean(), start_date: localDate.nullable(), end_date: localDate.nullable(), timezone: zone,
-    domain_id: uuid.nullable(), task_id: uuid.nullable(), course_id: z.null(), rule_id: z.null(), occurrence_key: z.null(),
-    energy_demand: enums.energy, notes: z.string().max(20000).nullable(),
-  }).refine(b => b.all_day ? !b.start_at && !b.end_at && b.start_date && b.end_date && b.start_date < b.end_date
-    : !b.start_date && !b.end_date && b.start_at && b.end_at && Date.parse(b.start_at) < Date.parse(b.end_at), 'Invalid calendar interval.'),
+  calendar_blocks:commonColumns.extend(blockFields.shape).refine(b=>blockFields.strip().safeParse(b).success,'Invalid calendar interval.'),
+  recurrence_rules:ruleFields.safeExtend(commonColumns.shape),
+  recurrence_exceptions:commonColumns.extend({rule_id:uuid,occurrence_key:localDate,action:z.enum(['skip','replace']),replacement_block_id:uuid.nullable()})
+    .refine(e => (e.action==='replace')===!!e.replacement_block_id),
+  planner_checkins:commonColumns.extend({local_date:localDate,energy:enums.energy,mode:enums.planner_mode,capacity_min:z.int().nonnegative().nullable(),note:z.string().max(2000).nullable()}),
+  focus_sessions:focusFields.safeExtend(commonColumns.shape),
+  plan_changes:commonColumns.extend({proposal_id:uuid,applied_at:instant,undone_at:instant.nullable(),entries:z.array(z.strictObject({
+    block_id:uuid,previous:blockFields.nullable(),next:blockFields.nullable(),result_version:z.int().positive(),
+  })).min(1).max(500)}),
+  roadmaps:commonColumns.extend({domain_id:uuid,title,description:z.string().nullable(),start_date:localDate.nullable(),end_date:localDate.nullable(),source_key:z.string().nullable()}),
+  study_modules:commonColumns.extend({roadmap_id:uuid,title,description:z.string().nullable(),sort_order:z.int(),start_date:localDate.nullable(),end_date:localDate.nullable()}),
+  study_topics:commonColumns.extend({module_id:uuid,title,description:z.string().nullable(),sort_order:z.int(),status:enums.topic_status,difficulty:z.int().min(1).max(5).nullable(),
+    estimated_min:z.int().positive().nullable(),target_start:localDate.nullable(),target_end:localDate.nullable(),next_review:localDate.nullable(),
+    resources:z.array(z.strictObject({title,url:z.url({protocol:/^https?$/})})),evidence:z.string().nullable(),mastered_at:instant.nullable()})
+    .refine(t => (t.status!=='mastered'||!!t.evidence?.trim()) && (!t.target_start||!t.target_end||t.target_start<=t.target_end)),
   import_runs: commonColumns.extend({
     source_kind: z.literal('workspace_json'), source_checksum: z.string().regex(/^[a-f0-9]{64}$/),
     started_at: instant, completed_at: instant.nullable(), summary: z.strictObject({ export_id: uuid, tasks: z.int().nonnegative() }),
