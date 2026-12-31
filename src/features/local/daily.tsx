@@ -32,12 +32,14 @@ export function Daily({schedule}:{schedule:(task:Task)=>void}){
   const {local,current,tasks,edit}=useContext(WorkspaceContext)!;
   const today=dateAt(current,local.state.workspace.timezone);
   const [anchor,jump]=useState<string>(()=>typeof window==='undefined'?today:localDate.safeParse(new URLSearchParams(window.location.search).get('date')).data??today),[adding,add]=useState(''),[error,fail]=useState(''),[busy,wait]=useState(false);
-  const [track,filter]=useState('');
+  const [track,filter]=useState(''),[project,setProject]=useState(false);
+  const weekend='projects & research';
+  const labels=Object.fromEntries(local.state.records.import_runs.filter(r=>!r.deleted_at).flatMap(r=>Object.entries(r.summary).filter(([key])=>key.startsWith('day/'))));
   const work=tasks.filter(t=>t.due_date&&t.status!=='archived');
-  const tracks=[...new Set([...work].sort((a,b)=>a.sort_order-b.sort_order).map(t=>t.tags[0]??'Other work'))];
+  const tracks=[...new Set([...work].sort((a,b)=>a.sort_order-b.sort_order).map(t=>t.tags[0]??'Other work').concat(weekend))];
   const first=Temporal.PlainDate.from(anchor),days=Array.from({length:7},(_,i)=>first.add({days:i}));
   const visible=work.filter(t=>!track||(t.tags[0]??'Other work')===track);
-  const columns=track?[track]:tracks.filter(k=>visible.some(t=>(t.tags[0]??'Other work')===k&&t.due_date!>=anchor&&t.due_date!<=days[6]!.toString()));
+  const columns=track?[track]:tracks.filter(k=>k===weekend||visible.some(t=>(t.tags[0]??'Other work')===k&&t.due_date!>=anchor&&t.due_date!<=days[6]!.toString()));
   const booked=new Set(local.state.records.calendar_blocks.filter(b=>!b.deleted_at&&b.status==='planned').map(b=>b.task_id));
   const done=visible.filter(t=>t.status==='done').length;
   return <Card className="stack"><SectionHeader title="Daily targets"><Button onClick={()=>add(anchor)}>Add work</Button></SectionHeader>
@@ -50,13 +52,13 @@ export function Daily({schedule}:{schedule:(task:Task)=>void}){
     <label>{done} / {visible.length} targets complete across all dates <progress value={done} max={visible.length||1}/></label>
     {error&&<p role="alert">{error}</p>}
     <div className="daily-scroll"><table><thead><tr><th scope="col">Date</th>{columns.map(k=><th scope="col" key={k}><Link href={`/study?find=${encodeURIComponent(k.split(" & ")[0]!)}`}>{k}</Link></th>)}</tr></thead>
-      <tbody>{days.map(day=>{const date=day.toString();return <tr key={date} className={day.dayOfWeek>5?'weekend':''}><th scope="row">{day.toLocaleString('en',{weekday:'short',day:'numeric',month:'short'})}<br/><Button variant="ghost" aria-label={`Add work ${date}`} onClick={()=>add(date)}>+ Work</Button></th>
+      <tbody>{days.map(day=>{const date=day.toString();return <tr key={date} className={day.dayOfWeek>5?'weekend':''}><th scope="row">{day.toLocaleString('en',{weekday:'short',day:'numeric',month:'short'})}<br/>{labels[`day/${date}`]}<Button variant="ghost" aria-label={`Add work ${date}`} onClick={()=>add(date)}>+ Work</Button></th>
         {columns.map(k=><td key={k}>{visible.filter(t=>t.due_date===date&&(t.tags[0]??'Other work')===k).map(t=><div key={t.id}>
           <label><input type="checkbox" checked={t.status==='done'} disabled={busy} onChange={async e=>{const checked=e.target.checked;wait(true);fail('');try{await writeTask(local.repo,local.state,t,{...editable(t),status:checked?'done':'todo',completed_at:checked?now():null});}catch(e){fail(message(e));}finally{wait(false);}}}/> {t.title}</label>
           {t.description&&<details><summary>Details</summary><p style={{whiteSpace:'pre-wrap'}}>{t.description}</p></details>}
           <Button variant="ghost" onClick={()=>edit(t)}>Edit</Button>{booked.has(t.id)?'Booked':t.status!=='done'&&<Button variant="ghost" onClick={()=>schedule(t)}>Set time</Button>}
-        </div>)}</td>)}
+        </div>)}{k===weekend&&day.dayOfWeek>5&&<Button variant="secondary" onClick={()=>{setProject(true);add(date);}}>+ Project or research</Button>}</td>)}
       </tr>;})}</tbody></table></div>
-    {adding&&<ScheduleWork date={adding} close={()=>add('')}/>}
+    {adding&&<ScheduleWork date={adding} category={project?weekend:track||undefined} close={()=>{add('');setProject(false);}}/>}
   </Card>;
 }

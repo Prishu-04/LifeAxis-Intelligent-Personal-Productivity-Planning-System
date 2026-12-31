@@ -14,6 +14,7 @@ const scheduleItem=z.strictObject({source_key:z.string().min(1).max(300).optiona
   .refine(item=>!!item.start_time===!!item.end_time,'Provide both start and end time, or neither.')
   .refine(item=>!item.start_time||item.start_time<item.end_time!,'End time must follow start time.');
 export const sourceSchema=z.strictObject({version:z.literal(1),kind:z.enum(['study','university','schedule']),roadmaps:z.array(roadmap).max(200).optional(),
+  day_labels:z.record(localDate,text).optional(),
   schedule:z.array(scheduleItem).max(10000).optional(),semester:z.object({title:text,academic_year:text,term:text,start_date:localDate,end_date:localDate,courses:z.array(course).max(500)}).strict().optional()})
   .refine(s=>s.kind==='study'?!!s.roadmaps?.length:s.kind==='university'?!!s.semester:!!s.schedule?.length,'Source has no matching records.');
 export type Source=z.infer<typeof sourceSchema>;
@@ -100,10 +101,13 @@ export function parseStudySource(filename:string,content:string):Source {
     const header=[...table.matchAll(/<thead\b[^>]*>([\s\S]*?)<\/thead\s*>/gi)][0]?.[1]??'';
     const categories=[...header.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th\s*>/gi)].map((match,index)=>index?plain(match[1]!):'Date');
     const budget=(category:string)=>/gate/i.test(category)?120:/ai\s*\/\s*ml/i.test(category)?90:/system\s*design/i.test(category)?90:/dsa/i.test(category)?90:/full\s*stack|cloud/i.test(category)?60:undefined;
-    const schedule:unknown[]=[];
+    const schedule:unknown[]=[],day_labels:Record<string,string>={};
     for(const row of table.matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr\s*>/gi)) {
       const date=attr(row[1]!, 'id')?.match(/r(\d{4}-\d{2}-\d{2})/)?.[1];
       if(!date)continue;
+      const heading=row[2]!.match(/<th\b[^>]*>([\s\S]*?)<\/th>/i)?.[1]??'';
+      const dayLabel=plain([...heading.matchAll(/<small\b[^>]*>(.*?)<\/small>/gi)][1]?.[1]??'');
+      if(dayLabel)day_labels[date]=dayLabel;
       const cells=[...row[2]!.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)];
       for(const [column,cell] of cells.entries()) {
         const category=categories[column+1]??`Track ${column+1}`;
@@ -114,12 +118,13 @@ export function parseStudySource(filename:string,content:string):Source {
           const title=plain(label[2]!.match(/<b\b[^>]*>([\s\S]*?)<\/b\s*>/i)?.[1]??label[2]!);
           if(!title)continue;
           const checkboxId=attr(label[2]!, 'id')||attr(label[2]!.match(/<input\b([^>]*)>/i)?.[1]??'', 'id')||String(index);
+          const description=details.length?details.join('\n'):plain(cell[1]!.replace(label[0],''));
           schedule.push({source_key:`html/${date}/${column}/${checkboxId}`,title,date,category,
-            ...(details.length?{description:details.join('\n')}:{}),...(budget(category)?{duration_min:budget(category)}:{})});
+            ...(description?{description}:{}),...(budget(category)?{duration_min:budget(category)}:{})});
         }
       }
     }
-    if(schedule.length)return sourceSchema.parse({version:1,kind:'schedule',schedule});
+    if(schedule.length)return sourceSchema.parse({version:1,kind:'schedule',schedule,day_labels});
   }
   const sections=[...safe.matchAll(/<section\b([^>]*)>([\s\S]*?)<\/section\s*>/gi)];
   const roadmaps:unknown[]=[];

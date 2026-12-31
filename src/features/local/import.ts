@@ -146,7 +146,7 @@ export async function commitImport(repo:LocalRepository,draft:ImportDraft) {
     }
     const run=columns(s.workspace.id);
     ops.push({...base(s,'import_runs'),record_id:runId,action:'create',base_version:0,fields:{source_kind:'study_source',source_checksum:draft.checksum,
-      started_at:run.created_at,completed_at:now(),status:'committed',summary:Object.fromEntries(Object.entries(draft.counts).map(([k,v])=>[k,v]))}} as Mutation);
+      started_at:run.created_at,completed_at:now(),status:'committed',summary:{...draft.counts,...Object.fromEntries(Object.entries(source.day_labels??{}).map(([date,label])=>[`day/${date}`,label]))}}} as Mutation);
     if(!ops.length)throw Error('Nothing to import.');
     return batch(s,ops);
   });
