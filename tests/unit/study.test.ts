@@ -122,8 +122,22 @@ it('normalizes a checksum-valid Phase 03 archive to Phase 04 collections',async(
   const digest=new Uint8Array(await webcrypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload))));
   const hash=[...digest].map(n=>n.toString(16).padStart(2,'0')).join('');
   const restored=await previewRestore(JSON.stringify({...payload,checksum:hash}));
-  expect(restored.schemaVersion).toBe(3);
+  expect(restored.schemaVersion).toBe(4);
   expect(restored.workspace.settings.study_daily_budget_min).toBe(180);
   expect(restored.records.study_attempts).toEqual([]);
   expect(restored.records.attendance).toEqual([]);
+});
+
+it('rejects circular goal ancestry, duplicate date snapshots and cross-workspace links',()=>{
+  const state=fixture(),a=id(),b=id();
+  const goal=(goalId:UUID,parent:UUID|null,title:string)=>({...columns(state.workspace.id),id:goalId,parent_goal_id:parent,domain_id:null,title,period:'year' as const,status:'active' as const,metric_unit:'papers',target_value:2,start_date:null,due_date:null,notes:null});
+  state.records.goals=[goal(a,b,'Synthetic parent'),goal(b,a,'Synthetic child')];
+  expect(()=>validateLinks(state)).toThrow(/cycle/i);
+  state.records.goals=[goal(a,null,'Synthetic goal')];
+  const checkin=(local_date:string,value:number|null)=>({...columns(state.workspace.id),goal_id:a,local_date:local_date as never,value,note:null});
+  state.records.goal_checkins=[checkin('2027-01-01',2),checkin('2027-01-01',3)];
+  expect(()=>validateLinks(state)).toThrow(/one check-in/i);
+  state.records.goal_checkins=[];
+  state.records.entity_links=[{...columns(state.workspace.id),from_type:'goals',from_id:a,to_type:'tasks',to_id:id(),relation:'supports'}];
+  expect(()=>validateLinks(state)).toThrow(/entity link/i);
 });

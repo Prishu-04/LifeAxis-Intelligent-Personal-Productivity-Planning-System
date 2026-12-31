@@ -30,13 +30,13 @@ export const workspaceSchema = commonColumns.omit({ workspace_id: true }).extend
     try { return Intl.DateTimeFormat.supportedLocalesOf([value]).length === 1; } catch { return false; }
   }, 'Enter a supported locale such as en-IN.'),
   currency: z.literal('INR'), week_start: z.int().min(1).max(7),
-  enabled_modules: z.array(z.enum(['tasks','calendar'])).max(2).refine(unique), settings: settingsSchema,
+  enabled_modules: z.array(z.enum(['tasks','calendar'])).max(8).refine(unique), settings: settingsSchema,
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
 
 export const taskFields = z.strictObject({
   title, description: z.string().max(20000).nullable(), domain_id: uuid.nullable(), parent_task_id: uuid.nullable(),
-  goal_id: z.null(), project_id: z.null(), status: enums.task_status, priority: enums.task_priority,
+  goal_id: uuid.nullable(), project_id: uuid.nullable(), status: enums.task_status, priority: enums.task_priority,
   estimated_min: z.int().min(1).max(1440).nullable(), earliest_at: instant.nullable(),
   due_at: instant.nullable(), due_date: localDate.nullable(), completed_at: instant.nullable(),
   energy_demand: enums.energy, splittable: z.boolean(), sort_order: z.int(),
@@ -80,6 +80,8 @@ const focusFields=z.strictObject({
   }
   return !s.ended_at || Date.parse(s.ended_at)>=cursor;
 },'Invalid focus interval or clock change.');
+const safeUrl=z.url({protocol:/^https?$/}).max(2048);
+const boundedJson=z.unknown().refine(value=>{try{return JSON.stringify(value).length<=20000;}catch{return false;}},'JSON value exceeds 20 KB.');
 
 export const entitySchemas = {
   domains: commonColumns.extend({
@@ -129,6 +131,29 @@ export const entitySchemas = {
   assessments:commonColumns.extend({course_id:uuid,title,kind:z.enum(['assignment','quiz','exam','lab','other']),due_at:instant.nullable(),due_date:localDate.nullable(),
     task_id:uuid.nullable(),status:z.enum(['planned','submitted','graded','cancelled']),marks:z.number().finite().nullable(),maximum_marks:z.number().positive().nullable(),notes:z.string().max(4000).nullable()})
     .refine(a=>!(a.due_at&&a.due_date)&&(a.marks===null)===(a.maximum_marks===null)&&(a.maximum_marks===null||a.marks!<=a.maximum_marks)),
+  goals:commonColumns.extend({parent_goal_id:uuid.nullable(),domain_id:uuid.nullable(),title,period:enums.goal_period,status:enums.goal_status,
+    metric_unit:z.string().trim().min(1).max(40).nullable(),target_value:z.number().positive().finite().nullable(),start_date:localDate.nullable(),due_date:localDate.nullable(),notes:z.string().max(8000).nullable()})
+    .refine(g=>!g.start_date||!g.due_date||g.start_date<=g.due_date,'Goal due date must follow its start date.'),
+  goal_checkins:commonColumns.extend({goal_id:uuid,local_date:localDate,value:z.number().finite().nullable(),note:z.string().max(4000).nullable()}),
+  projects:commonColumns.extend({title,description:z.string().max(12000).nullable(),status:enums.project_status,domain_id:uuid.nullable(),repo_url:safeUrl.nullable(),doc_url:safeUrl.nullable(),
+    start_date:localDate.nullable(),due_date:localDate.nullable(),blockers:z.string().max(8000).nullable()}).refine(p=>!p.start_date||!p.due_date||p.start_date<=p.due_date,'Project due date must follow its start date.'),
+  papers:commonColumns.extend({title,field:z.string().max(120).nullable(),abstract_notes:z.string().max(20000).nullable(),stage:enums.paper_stage,project_id:uuid.nullable(),next_task_id:uuid.nullable(),notes:z.string().max(12000).nullable()}),
+  literature_items:commonColumns.extend({paper_id:uuid,title,authors:z.string().max(2000).nullable(),year:z.int().min(1400).max(2200).nullable(),doi:z.string().trim().min(1).max(300).nullable(),url:safeUrl.nullable(),notes:z.string().max(8000).nullable(),read_at:instant.nullable()}),
+  experiments:commonColumns.extend({paper_id:uuid,title,status:z.enum(['planned','running','completed','failed']),parameters:boundedJson,results:boundedJson,run_at:instant.nullable(),artifact_url:safeUrl.nullable(),notes:z.string().max(12000).nullable()}),
+  research_assets:commonColumns.extend({paper_id:uuid,experiment_id:uuid.nullable(),kind:z.enum(['figure','dataset','code','document','other']),label:title,url:safeUrl,notes:z.string().max(4000).nullable()}),
+  conference_submissions:commonColumns.extend({paper_id:uuid,venue:title,venue_url:safeUrl.nullable(),deadline_at:instant.nullable(),deadline_date:localDate.nullable(),event_start:localDate.nullable(),event_end:localDate.nullable(),
+    location:z.string().max(300).nullable(),format:z.string().max(2000).nullable(),fee_minor:z.int().nonnegative().nullable(),currency:z.string().regex(/^[A-Z]{3}$/),
+    status:z.enum(['shortlisted','preparing','submitted','revision','accepted','rejected','withdrawn']),submission_ref:z.string().max(300).nullable(),task_id:uuid.nullable(),notes:z.string().max(8000).nullable()})
+    .refine(s=>!(s.deadline_at&&s.deadline_date)&&(!s.event_start||!s.event_end||s.event_start<=s.event_end),'Use one deadline type and a valid event date range.'),
+  research_feedback:commonColumns.extend({paper_id:uuid,received_at:instant,author_label:z.string().max(200).nullable(),note:z.string().trim().min(1).max(12000),task_id:uuid.nullable()}),
+  opportunities:commonColumns.extend({company:title,role:title,source_url:safeUrl.nullable(),stage:enums.application_stage,deadline_at:instant.nullable(),deadline_date:localDate.nullable(),location:z.string().max(300).nullable(),resume_url:safeUrl.nullable(),
+    requirements:z.array(z.strictObject({skill:title,status:z.enum(['required','preferred','learning','met']),note:z.string().max(1000).nullable()})).max(200),notes:z.string().max(12000).nullable(),next_task_id:uuid.nullable()})
+    .refine(o=>!(o.deadline_at&&o.deadline_date),'Use either a date or timed deadline.'),
+  application_events:commonColumns.extend({opportunity_id:uuid,kind:z.enum(['apply','assessment','interview','followup','decision']),scheduled_at:instant.nullable(),local_date:localDate.nullable(),outcome:z.string().max(2000).nullable(),task_id:uuid.nullable(),notes:z.string().max(8000).nullable()})
+    .refine(e=>!(e.scheduled_at&&e.local_date),'Use either a date or time.'),
+  entity_links:commonColumns.extend({from_type:z.enum(['goals','goal_checkins','projects','papers','literature_items','experiments','research_assets','conference_submissions','research_feedback','opportunities','application_events','tasks']),
+    from_id:uuid,to_type:z.enum(['goals','goal_checkins','projects','papers','literature_items','experiments','research_assets','conference_submissions','research_feedback','opportunities','application_events','tasks']),to_id:uuid,relation:z.string().trim().min(1).max(80)})
+    .refine(l=>l.from_type!==l.to_type||l.from_id!==l.to_id,'An entity cannot link to itself.'),
   import_runs: commonColumns.extend({
     source_kind: z.enum(['workspace_json','study_source']), source_checksum: z.string().regex(/^[a-f0-9]{64}$/),
     started_at: instant, completed_at: instant.nullable(), summary: z.record(z.string(),z.union([uuid,z.int().nonnegative(),z.string().max(200)])),

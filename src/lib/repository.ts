@@ -36,6 +36,9 @@ export class LocalRepository implements Repository {
     this.db.version(4).stores({topic_prerequisites:'id,topic_id,prerequisite_topic_id,[topic_id+prerequisite_topic_id]',study_attempts:'id,topic_id,occurred_at,kind',
       mock_tests:'id,kind,occurred_at',semesters:'id,start_date,end_date',courses:'id,semester_id,code',attendance:'id,course_id,occurred_on,status',assessments:'id,course_id,due_at,due_date,task_id',
       study_modules:'id,roadmap_id,source_key',study_topics:'id,module_id,source_key,status,next_review',import_runs:'id,source_checksum,source_kind',import_keys:'id,&[source_kind+external_key+entity_type]'});
+    this.db.version(5).stores({goals:'id,parent_goal_id,domain_id,period,status,due_date',goal_checkins:'id,goal_id,local_date,[goal_id+local_date]',projects:'id,status,domain_id,due_date',
+      papers:'id,stage,project_id',literature_items:'id,paper_id,doi',experiments:'id,paper_id,status,run_at',research_assets:'id,paper_id,experiment_id,kind',conference_submissions:'id,paper_id,status,deadline_at,deadline_date',
+      research_feedback:'id,paper_id,received_at',opportunities:'id,stage,deadline_at,deadline_date',application_events:'id,opportunity_id,scheduled_at,local_date,kind',entity_links:'id,from_type,from_id,to_type,to_id,[from_type+from_id],[to_type+to_id]'});
     this.revisions = this.db.table('revisions');
     this.workspaces = this.db.table('workspaces');
   }

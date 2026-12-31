@@ -83,7 +83,7 @@ Phase 03 local archive schema v2 appends recurrence rules/exceptions, planner ch
 
 Use study_topic status distinct from task_status. Show learning coverage (started topics / all topics) separately from evidenced mastery (mastered topics / all topics), and show due revision separately. Task completion never implies mastery. DSA lessons and independent problem attempts remain separate evidence records.
 
-Local schema v3 archives all Phase 04 entities. v1 task archives and v2 Phase 03 archives are accepted and normalized with empty Phase 04 collections. The IndexedDB v4 upgrade adds prerequisite, attempt, mock, semester, course, attendance and assessment stores and indexes. Study imports accept passive HTML, CSV and strict version 1 JSON, require a preview, prepare a downloadable recovery snapshot, use SHA-256 plus source keys, skip duplicates, and never overwrite topic progress. No scripts or event handlers are executed.
+Local schema v4 archives all Phase 05 entities. v1 task, v2 Phase 03 and v3 Phase 04 archives are accepted and normalized with empty later-phase collections. The IndexedDB v5 upgrade adds goal/check-in, project, research, opportunity and entity-link stores and indexes. Study imports accept passive HTML, CSV and strict version 1 JSON, require a preview, prepare a downloadable recovery snapshot, use SHA-256 plus source keys, skip duplicates, and never overwrite topic progress. No scripts or event handlers are executed. Goal hierarchy cycles, check-in uniqueness, entity link endpoints, DOI duplicates, deadlines and task references are checked at the local repository boundary.
 
 ## 4. Goals, research, career and projects
 

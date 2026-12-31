@@ -4,7 +4,7 @@ const build = readFileSync('.next/BUILD_ID','utf8').trim();
 const assets = readdirSync('.next/static',{ recursive:true })
   .filter(path => /\.(js|css|woff2)$/.test(path))
   .map(path => `/_next/static/${path.replaceAll('\\','/')}`);
-const pages = ['/today','/settings','/tasks','/calendar','/focus','/planning','/study','/university','/onboarding'];
+const pages = ['/today','/settings','/tasks','/calendar','/focus','/planning','/study','/university','/goals','/research','/projects','/career','/onboarding'];
 for (const page of pages) readFileSync(`.next/server/app${page}.html`);
 const files = [...pages, ...assets, '/manifest.webmanifest','/lifeaxis-192.png','/lifeaxis-512.png'];
 const source = readFileSync('src/lib/worker.js','utf8');

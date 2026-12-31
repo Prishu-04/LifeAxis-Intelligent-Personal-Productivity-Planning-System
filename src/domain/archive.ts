@@ -13,20 +13,24 @@ const legacy = z.strictObject({
 export const phase3RecordsSchema = legacy.extend({recurrence_rules:entitySchemas.recurrence_rules.array(),recurrence_exceptions:entitySchemas.recurrence_exceptions.array(),
   planner_checkins:entitySchemas.planner_checkins.array(),plan_changes:entitySchemas.plan_changes.array(),focus_sessions:entitySchemas.focus_sessions.array(),
   roadmaps:entitySchemas.roadmaps.array(),study_modules:entitySchemas.study_modules.array(),study_topics:entitySchemas.study_topics.array()});
-export const recordsSchema = legacy.extend({
+export const phase4RecordsSchema = legacy.extend({
   recurrence_rules:entitySchemas.recurrence_rules.array(),recurrence_exceptions:entitySchemas.recurrence_exceptions.array(),
   planner_checkins:entitySchemas.planner_checkins.array(),plan_changes:entitySchemas.plan_changes.array(),focus_sessions:entitySchemas.focus_sessions.array(),
   roadmaps:entitySchemas.roadmaps.array(),study_modules:entitySchemas.study_modules.array(),study_topics:entitySchemas.study_topics.array(),
   topic_prerequisites:entitySchemas.topic_prerequisites.array(),study_attempts:entitySchemas.study_attempts.array(),mock_tests:entitySchemas.mock_tests.array(),
   semesters:entitySchemas.semesters.array(),courses:entitySchemas.courses.array(),attendance:entitySchemas.attendance.array(),assessments:entitySchemas.assessments.array(),
 });
+export const recordsSchema=phase4RecordsSchema.extend({goals:entitySchemas.goals.array(),goal_checkins:entitySchemas.goal_checkins.array(),projects:entitySchemas.projects.array(),papers:entitySchemas.papers.array(),
+  literature_items:entitySchemas.literature_items.array(),experiments:entitySchemas.experiments.array(),research_assets:entitySchemas.research_assets.array(),conference_submissions:entitySchemas.conference_submissions.array(),
+  research_feedback:entitySchemas.research_feedback.array(),opportunities:entitySchemas.opportunities.array(),application_events:entitySchemas.application_events.array(),entity_links:entitySchemas.entity_links.array()});
 export const emptyPlanning = () => ({recurrence_rules:[],recurrence_exceptions:[],planner_checkins:[],plan_changes:[],focus_sessions:[],roadmaps:[],study_modules:[],study_topics:[],
-  topic_prerequisites:[],study_attempts:[],mock_tests:[],semesters:[],courses:[],attendance:[],assessments:[]});
+  topic_prerequisites:[],study_attempts:[],mock_tests:[],semesters:[],courses:[],attendance:[],assessments:[],goals:[],goal_checkins:[],projects:[],papers:[],literature_items:[],experiments:[],research_assets:[],
+  conference_submissions:[],research_feedback:[],opportunities:[],application_events:[],entity_links:[]});
 export type Records = z.infer<typeof recordsSchema>;
 export const snapshotSchema = z.strictObject({ workspace: workspaceSchema, records: recordsSchema });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 const envelope = snapshotSchema.extend({
-  schemaVersion: z.literal(3), exportId: uuid, exportedAt: instant, checksum: z.string().regex(/^[a-f0-9]{64}$/),
+  schemaVersion: z.literal(4), exportId: uuid, exportedAt: instant, checksum: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export type Backup = z.infer<typeof envelope>;
 
@@ -43,11 +47,49 @@ export function validateLinks({ workspace, records }: Snapshot) {
   if (Object.keys(workspace.settings.mode_weights).some(key => !domainIds.has(uuid.parse(key)))) throw Error('Invalid mode domain.');
   const allDomainIds = new Set(records.domains.map(d => d.id));
   const allTasks = new Set(records.tasks.map(t => t.id));
+  const liveGoals=new Map(live(records.goals).map(g=>[g.id,g]));
+  const liveProjects=new Map(live(records.projects).map(p=>[p.id,p]));
+  const livePapers=new Map(live(records.papers).map(p=>[p.id,p]));
+  const allPapers=new Set(records.papers.map(p=>p.id));
   for (const row of [...records.tasks,...records.calendar_blocks]) {
     const link = 'task_id' in row ? row.task_id : row.parent_task_id;
     if ((row.domain_id && !allDomainIds.has(row.domain_id)) || (link && !allTasks.has(link))) throw Error('Invalid task or domain reference.');
     if (row.domain_id && !domainIds.has(row.domain_id)) throw Error('This domain is in use. Unlink its tasks and events first.');
   }
+  for(const task of live(records.tasks)) {
+    if(task.goal_id&&!liveGoals.has(task.goal_id)) throw Error('Task goal is missing. Detach linked tasks before deleting a goal.');
+    if(task.project_id&&!liveProjects.has(task.project_id)) throw Error('Task project is missing. Detach linked tasks before deleting a project.');
+  }
+  const goalEdges=new Map<UUID,UUID[]>();
+  for(const goal of liveGoals.values()) {
+    if(goal.domain_id&&!domainIds.has(goal.domain_id)) throw Error('Goal domain is missing.');
+    if(goal.parent_goal_id&&!liveGoals.has(goal.parent_goal_id)) throw Error('Parent goal is missing.');
+    if(goal.parent_goal_id) goalEdges.set(goal.id,[goal.parent_goal_id]);
+  }
+  const goalVisiting=new Set<UUID>(),goalVisited=new Set<UUID>();
+  function visitGoal(id:UUID) { if(goalVisiting.has(id)) throw Error('Goal hierarchy cannot contain a cycle.'); if(goalVisited.has(id)) return; goalVisiting.add(id);for(const next of goalEdges.get(id)??[])visitGoal(next);goalVisiting.delete(id);goalVisited.add(id); }
+  for(const id of liveGoals.keys()) visitGoal(id);
+  const checkins=live(records.goal_checkins),checkinKeys=new Set<string>();
+  for(const c of checkins) { if(!liveGoals.has(c.goal_id)) throw Error('Check-in goal is missing.');const key=`${c.goal_id}/${c.local_date}`;if(checkinKeys.has(key)) throw Error('A goal can have only one check-in per date.');checkinKeys.add(key); }
+  for(const project of liveProjects.values()) if(project.domain_id&&!domainIds.has(project.domain_id)) throw Error('Project domain is missing.');
+  for(const paper of livePapers.values()) if(paper.project_id&&!liveProjects.has(paper.project_id)) throw Error('Paper project is missing.');
+  const paperChildren=[...records.literature_items,...records.experiments,...records.research_assets,...records.conference_submissions,...records.research_feedback];
+  for(const row of paperChildren) if(!allPapers.has(row.paper_id)) throw Error('Research paper reference is missing.');
+  const liveExperiments=new Set(live(records.experiments).map(e=>e.id));
+  for(const asset of live(records.research_assets)) if(asset.experiment_id&&!liveExperiments.has(asset.experiment_id)) throw Error('Research asset experiment is missing.');
+  for(const paperId of new Set(live(records.literature_items).filter(l=>l.doi).map(l=>l.paper_id))) {const dois=live(records.literature_items).filter(l=>l.paper_id===paperId&&l.doi).map(l=>l.doi!.toLowerCase());if(new Set(dois).size!==dois.length) throw Error('DOI already exists for this paper.');}
+  const liveOpportunities=new Set(live(records.opportunities).map(o=>o.id));
+  for(const e of live(records.application_events)) if(!liveOpportunities.has(e.opportunity_id)) throw Error('Application opportunity is missing.');
+  const liveTaskIds=new Set(live(records.tasks).map(t=>t.id));
+  for(const row of [...live(records.papers),...live(records.conference_submissions),...live(records.research_feedback),...live(records.opportunities),...live(records.application_events)]) {
+    const id='next_task_id' in row?row.next_task_id:'task_id' in row?row.task_id:null;
+    if(id&&!liveTaskIds.has(id)) throw Error('Linked action task is missing.');
+  }
+  const endpointTypes:Record<string,Set<UUID>>={goals:new Set(live(records.goals).map(x=>x.id)),goal_checkins:new Set(checkins.map(x=>x.id)),projects:new Set(live(records.projects).map(x=>x.id)),papers:new Set(livePapers.keys()),
+    literature_items:new Set(live(records.literature_items).map(x=>x.id)),experiments:new Set(live(records.experiments).map(x=>x.id)),research_assets:new Set(live(records.research_assets).map(x=>x.id)),conference_submissions:new Set(live(records.conference_submissions).map(x=>x.id)),
+    research_feedback:new Set(live(records.research_feedback).map(x=>x.id)),opportunities:new Set(live(records.opportunities).map(x=>x.id)),application_events:new Set(live(records.application_events).map(x=>x.id)),tasks:new Set(live(records.tasks).map(x=>x.id))};
+  const edgeKeys=new Set<string>();for(const edge of live(records.entity_links)) {const key=`${edge.from_type}/${edge.from_id}/${edge.to_type}/${edge.to_id}/${edge.relation}`;
+    if(!endpointTypes[edge.from_type]?.has(edge.from_id)||!endpointTypes[edge.to_type]?.has(edge.to_id)||edgeKeys.has(key)) throw Error('Invalid or duplicate entity link.');edgeKeys.add(key);}
   const tasks = new Map(live(records.tasks).map(t => [t.id, t]));
   const ranks = new Set<string>();
   const checked = new Set<UUID>();
@@ -142,7 +184,7 @@ async function digest(payload: object) {
 }
 
 export async function exportBackup(data: Snapshot, exportId: UUID, exportedAt: z.infer<typeof instant>) {
-  const payload = { ...snapshotSchema.parse(data), schemaVersion: 3 as const, exportId, exportedAt };
+  const payload = { ...snapshotSchema.parse(data), schemaVersion: 4 as const, exportId, exportedAt };
   validateLinks(payload);
   if (Object.values(payload.records).reduce((sum, rows) => sum+rows.length,0) > recordLimit) throw Error('Backup exceeds the 50,000 record restore limit.');
   const json = JSON.stringify({ ...payload, checksum: await digest(payload) });
@@ -158,12 +200,12 @@ export async function previewRestore(json: string): Promise<Backup> {
     const count = Object.values(raw.records).reduce((sum: number, rows: unknown) => sum + (Array.isArray(rows) ? rows.length : 0),0);
     if (count > recordLimit) throw Error('Backup exceeds 50,000 records.');
   }
-  const v3=envelope.extend({schemaVersion:z.literal(3)});
-  const result = z.union([v3,envelope.extend({schemaVersion:z.literal(2),records:phase3RecordsSchema}),envelope.extend({schemaVersion:z.literal(1),records:legacy})]).safeParse(raw);
-  if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1, v2 or v3 export.');
+  const v4=envelope.extend({schemaVersion:z.literal(4)});
+  const result = z.union([v4,envelope.extend({schemaVersion:z.literal(3),records:phase4RecordsSchema}),envelope.extend({schemaVersion:z.literal(2),records:phase3RecordsSchema}),envelope.extend({schemaVersion:z.literal(1),records:legacy})]).safeParse(raw);
+  if (!result.success) throw Error('Invalid backup format, fields or schema version. Use a LifeAxis v1, v2, v3 or v4 export.');
   const { checksum, ...payload } = result.data;
   if (checksum !== await digest(payload)) throw Error('Checksum mismatch. Choose an intact backup.');
-  const data=v3.parse({...result.data,schemaVersion:3,records:{...emptyPlanning(),...payload.records}});
+  const data=v4.parse({...result.data,schemaVersion:4,records:{...emptyPlanning(),...payload.records}});
   validateLinks(data);
   return data;
 }

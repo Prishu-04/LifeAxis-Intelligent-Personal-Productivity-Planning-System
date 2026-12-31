@@ -14,6 +14,7 @@ import { Focus } from './focus';
 import { Scheduler } from './scheduler';
 import { Study } from './study';
 import { University } from './university';
+import { Career,Goals,Projects,Research } from './work';
 
 function TaskPage() {
   const {local,edit} = useContext(WorkspaceContext)!;
@@ -46,12 +47,19 @@ export function Workspace({ title,detail }: { title: string;detail?:string }) {
   if (title==='Focus') return <Focus local={local}/>;
   if (title==='Study'||title==='Study roadmap') return <Study local={local} current={current} detail={detail}/>;
   if (title==='University') return <University local={local} current={current}/>;
+  if (title==='Goals') return <Goals local={local}/>;
+  if (title==='Projects') return <Projects local={local}/>;
+  if (title==='Research'||title==='Paper details') return <Research local={local} detail={detail}/>;
+  if (title==='Career') return <Career local={local}/>;
   if (title!=='Today') return <Card><PageHeader title={title} /><EmptyState>{title==='Onboarding' ? 'Your workspace is already set up.' : 'This module is unavailable.'}</EmptyState><Link href="/today">Return to Today</Link></Card>;
   const {today,blocks,minutes} = daySummary(local.state,current);
   const top = tasks.filter(t => t.top_date===today && t.status!=='archived').sort((a,b) => Number(a.top_rank)-Number(b.top_rank));
   const inbox = tasks.filter(t => t.status==='inbox');
   const due = tasks.filter(t => (t.due_date || t.due_at) && t.status!=='done' && t.status!=='archived')
     .sort((a,b) => (dueLabel(a,zone)! + (a.due_date?' 23:59':'')).localeCompare(dueLabel(b,zone)! + (b.due_date?' 23:59':'')));
+  const externalDue=[...local.state.records.conference_submissions.filter(s=>!s.deleted_at&&s.status!=='submitted'&&s.status!=='accepted'&&s.status!=='rejected'&&s.status!=='withdrawn'&&(s.deadline_date||s.deadline_at)).map(s=>({id:s.id,title:`${s.venue} submission`,date:s.deadline_date??s.deadline_at!.slice(0,10),href:'/research',task:s.task_id})),
+    ...local.state.records.opportunities.filter(o=>!o.deleted_at&&!['rejected','closed','offer'].includes(o.stage)&&(o.deadline_date||o.deadline_at)).map(o=>({id:o.id,title:`${o.company} · ${o.role}`,date:o.deadline_date??o.deadline_at!.slice(0,10),href:'/career',task:o.next_task_id}))]
+    .sort((a,b)=>a.date.localeCompare(b.date));
   const free = [1,2,3].find(n => !top.some(t => t.top_rank===n));
   const date = new Intl.DateTimeFormat(workspace.locale,{dateStyle:'full',timeZone:zone}).format(new Date(current));
   const timeline = <Card className="timeline"><SectionHeader title="Next planned events" />
@@ -76,7 +84,7 @@ export function Workspace({ title,detail }: { title: string;detail?:string }) {
           <TaskList local={local} tasks={top} edit={edit} empty="Star up to three tasks to focus on today." />
           {free && <Button variant="secondary" onClick={() => edit(undefined,free)}><Plus />Add priority</Button>}</Card>
         <div className="stack">{timeline}<Scheduler compact/></div>
-        <Card><SectionHeader title="Upcoming deadlines" />{due.length ? due.slice(0,5).map(t => <button key={t.id} className="deadline w-full text-left" onClick={() => edit(t)}><Flag /><b>{t.title}</b><span>{dueLabel(t,zone)}</span></button>) : <EmptyState>No open deadlines.</EmptyState>}</Card>
+         <Card><SectionHeader title="Upcoming deadlines" />{due.slice(0,5).map(t => <button key={t.id} className="deadline w-full text-left" onClick={() => edit(t)}><Flag /><b>{t.title}</b><span>{dueLabel(t,zone)}</span></button>)}{externalDue.slice(0,Math.max(0,5-due.length)).map(item=>{const linked=item.task?tasks.find(t=>t.id===item.task):undefined;return <button key={`${item.href}/${item.id}`} className="deadline w-full text-left" onClick={()=>linked?edit(linked):window.location.assign(item.href)}><Flag /><b>{item.title}</b><span>{item.date}{linked?' · Open next task':' · Open record'}</span></button>;})}{!due.length&&!externalDue.length&&<EmptyState>No open deadlines.</EmptyState>}</Card>
          <Card><SectionHeader title="Study progress"><Link href="/study">Open Study <ArrowRight/></Link></SectionHeader><p>{local.state.records.study_topics.filter(t=>t.status!=='not_started'&&!t.deleted_at).length} topics in progress · {local.state.records.study_topics.filter(t=>t.status==='mastered'&&!t.deleted_at).length} independently mastered</p></Card>
         <Focus local={local} compact/>
       </div></>

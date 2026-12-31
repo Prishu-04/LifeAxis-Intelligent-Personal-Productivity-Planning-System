@@ -29,7 +29,7 @@ function QuickAdd({ review }: { review: (text: string) => void }) {
 }
 
 export function TaskEditor({ local, task, close, rank }: { local: Local; task?: Task; close: () => void; rank?: number }) {
-  const [source] = useState(local.state);
+  const source = local.state;
   const zone = source.workspace.timezone;
   const today = dateAt(now(),zone);
   const [draft,set] = useState<TaskFields | null>(() => task ? editable(task) : null);
@@ -72,6 +72,8 @@ export function TaskEditor({ local, task, close, rank }: { local: Local; task?: 
       <small>Dates and times use {zone}.</small>
       <Field label="Domain" kind="select" value={draft.domain_id ?? ''} onChange={e => patch({domain_id:e.target.value ? uuid.parse(e.target.value) : null})}>
         <option value="">No domain</option>{source.records.domains.filter(d => !d.deleted_at && d.active).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</Field>
+      <div className="pair"><Field label="Linked goal" kind="select" value={draft.goal_id ?? ''} onChange={e=>patch({goal_id:e.target.value?uuid.parse(e.target.value):null})}><option value="">No goal</option>{source.records.goals.filter(g=>!g.deleted_at).map(g=><option key={g.id} value={g.id}>{g.title}</option>)}</Field>
+        <Field label="Linked project" kind="select" value={draft.project_id ?? ''} onChange={e=>patch({project_id:e.target.value?uuid.parse(e.target.value):null})}><option value="">No project</option>{source.records.projects.filter(p=>!p.deleted_at).map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</Field></div>
       <details><summary>Notes, tags & links</summary><div className="stack">
         <Field label="Description" kind="textarea" maxLength={20000} value={draft.description ?? ''} onChange={e => patch({description:e.target.value || null})} />
         <Field label="Tags, separated by commas" value={tags} onChange={e => setTags(e.target.value)} />

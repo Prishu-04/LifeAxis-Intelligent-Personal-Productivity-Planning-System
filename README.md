@@ -6,7 +6,7 @@
 
 LifeAxis is a proposed local-first Progressive Web App (PWA) that brings daily planning, academic learning, research, career development and personal goals into a single workspace. It is designed to help users build realistic schedules, protect important commitments and measure meaningful progress—not merely check off tasks.
 
-> **Project status** — Phase 04 adds local study roadmaps, evidence-based mastery, exam practice, university records and safe source import to the offline calendar and planning workspace. No real study plan or timetable has been imported.
+> **Project status** — Phase 05 adds local goals and measured check-ins, project boards, research records and career opportunities to the offline workspace. References remain local links; no application is submitted and no research outcome is inferred.
 
 ---
 
@@ -217,7 +217,7 @@ Each phase has its own completion gate and review.
 
 - [x] Phase 04 — Study roadmaps, GATE/DSA and university management
 
-- [ ] Phase 05 — Research, career, projects and goal management
+- [x] Phase 05 — Research, career, projects and goal management
 
 - [ ] Phase 06 — Adaptive modes, habits, fitness and journal
 
@@ -272,7 +272,7 @@ pnpm test:db
 
 The test strategy includes scheduling constraint tests, database integrity, offline recovery, synchronization conflicts, access isolation, responsive design, accessibility and end-to-end workflows. Use synthetic fixtures; do not put real personal records into test data.
 
-The Phase 04 local gate passed on Windows on 29 December 2026: lint, type checking, 31 unit/integration tests, contract checks, dependency audit, production build and 40 Chromium checks across five viewport sizes. The checks cover safe import, evidence-gated mastery, university attendance, adjustable study budgets and the existing offline workflows. The named personal study plan, checklists and timetable were not present in the workspace, so only labeled synthetic fixtures were used. Hosted CI and physical-device installation remain unverified. Refer to [Testing](TESTING.md) for the full quality plan.
+The Phase 05 local gate passed on Windows on 29 December 2026: lint, type checking, 32 unit/integration tests, contract checks, dependency audit, production build and responsive Chromium workflows across five viewport sizes. Phase 05 checks cover hierarchical goal validation, measured check-ins, linked task status, research and career records, reference validation and local persistence. All Phase 05 manual records in tests are synthetic; no research data or opportunity was invented as a user record. Hosted CI and physical-device installation remain unverified. Refer to [Testing](TESTING.md) for the full quality plan.
 
 ## Privacy and Security
 

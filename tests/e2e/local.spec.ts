@@ -188,3 +188,48 @@ test('study evidence gates mastery and university import preserves explicit atte
   await page.getByRole('button',{name:'Excused'}).click();
   await expect(page.getByText(/Attendance 100% \(1\/1 sessions\)/)).toBeVisible();
 });
+
+test('goals, projects, research and career records persist locally with linked task status',async ({page})=>{
+  await onboard(page);
+  await page.goto('/goals');
+  await page.getByText('Add goal',{exact:true}).click();
+  await page.getByLabel('Goal title').fill('Synthetic yearly research target');
+  await page.getByLabel('Metric unit').fill('papers');
+  await page.getByLabel('Target value').fill('2');
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Synthetic yearly research target'})).toBeVisible();
+  await page.getByRole('button',{name:'Check in'}).click();
+  await page.getByText('Record measured check-in',{exact:true}).click();
+  await page.getByLabel('Date',{exact:true}).fill('2027-01-02');
+  await page.getByLabel('Measured value').fill('1');
+  await page.getByRole('button',{name:'Save',exact:true}).last().click();
+  await expect(page.getByText(/Latest check-in: 1 papers/)).toBeVisible();
+
+  await page.goto('/projects');
+  await page.getByText('Add project',{exact:true}).click();
+  await page.getByLabel('Project title').fill('Synthetic forecasting project');
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.goto('/tasks');
+  await page.getByRole('button',{name:'Add task'}).click();
+  await page.getByLabel('Task title').fill('Prepare project baseline');
+  await page.getByRole('button',{name:'Use full form'}).click();
+  await page.getByLabel('Linked project').selectOption({label:'Synthetic forecasting project'});
+  await page.getByRole('button',{name:'Save task'}).click();
+  await page.goto('/projects');
+  await page.getByRole('button',{name:'Move Prepare project baseline to in progress'}).click();
+  await expect(page.getByRole('button',{name:/Prepare project baseline · move to blocked/})).toBeVisible();
+
+  await page.goto('/research');
+  await page.getByText('Add paper',{exact:true}).click();
+  await page.getByLabel('Paper title').fill('Synthetic paper record');
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.getByRole('button',{name:/Synthetic paper record/})).toBeVisible();
+  await page.goto('/career');
+  await page.getByText('Add opportunity',{exact:true}).click();
+  await page.getByLabel('Company').fill('Synthetic Systems');
+  await page.getByLabel('Role').fill('Research Engineer');
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.getByText('Synthetic Systems · Research Engineer')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Synthetic Systems · Research Engineer')).toBeVisible();
+});
