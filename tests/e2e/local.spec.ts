@@ -109,6 +109,7 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   else if(viewport && viewport.width<1024) await page.getByRole('button',{name:'Open navigation'}).click();
   await page.getByRole('link',{name:'Calendar',exact:true}).last().click();
   await expect(page).toHaveURL(/\/calendar$/);
+  await page.locator('.fc-dayGridMonth-button').click();
   await page.getByRole('button',{name:'Add event'}).click();
   await page.getByLabel('Event title').fill('Protected seminar');
   await page.getByLabel('Kind').selectOption('fixed');
@@ -117,6 +118,7 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await expect(page.getByText('Protected seminar',{exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByText('Protected seminar',{exact:true})).toBeVisible();
+  await page.locator('.fc-dayGridMonth-button').click();
   await page.getByRole('button',{name:'Add event'}).click();
   await page.getByLabel('Event title').fill('Daily series');
   await page.getByLabel('All day (end date exclusive)').check();
@@ -209,15 +211,14 @@ test('goals, projects, research and career records persist locally with linked t
   await page.getByText('Add project',{exact:true}).click();
   await page.getByLabel('Project title').fill('Synthetic forecasting project');
   await page.getByRole('button',{name:'Save',exact:true}).click();
-  await page.goto('/tasks');
-  await page.getByRole('button',{name:'Add task'}).click();
-  await page.getByLabel('Task title').fill('Prepare project baseline');
-  await page.getByRole('button',{name:'Use full form'}).click();
-  await page.getByLabel('Linked project').selectOption({label:'Synthetic forecasting project'});
-  await page.getByRole('button',{name:'Save task'}).click();
-  await page.goto('/projects');
-  await page.getByRole('button',{name:'Move Prepare project baseline to in progress'}).click();
-  await expect(page.getByRole('button',{name:/Prepare project baseline · move to blocked/})).toBeVisible();
+  await page.getByText('Add task to project board',{exact:true}).click();
+  await page.getByLabel('Project task title for Synthetic forecasting project').fill('Prepare project baseline');
+  await page.getByLabel('Initial task status').selectOption('todo');
+  await page.getByRole('button',{name:'Save',exact:true}).last().click();
+  const moveTask=page.getByRole('button',{name:'Move Prepare project baseline to in progress'});
+  await moveTask.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button',{name:'Move Prepare project baseline to blocked'})).toBeVisible();
 
   await page.goto('/research');
   await page.getByText('Add paper',{exact:true}).click();
@@ -226,8 +227,8 @@ test('goals, projects, research and career records persist locally with linked t
   await expect(page.getByRole('button',{name:/Synthetic paper record/})).toBeVisible();
   await page.goto('/career');
   await page.getByText('Add opportunity',{exact:true}).click();
-  await page.getByLabel('Company').fill('Synthetic Systems');
-  await page.getByLabel('Role').fill('Research Engineer');
+  await page.getByLabel('Company',{exact:true}).fill('Synthetic Systems');
+  await page.getByLabel('Role',{exact:true}).fill('Research Engineer');
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await expect(page.getByText('Synthetic Systems · Research Engineer')).toBeVisible();
   await page.reload();

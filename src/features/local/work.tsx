@@ -3,10 +3,12 @@ import { useState, type ReactNode } from 'react';
 import { Button,Card,EmptyState,Field,PageHeader,SectionHeader } from '../../components/ui';
 import { enums } from '../../domain/enums';
 import type { EntityMap,RecordType } from '../../domain/entities';
+import { uuid } from '../../domain/ids';
 import type { Mutation } from '../../domain/ports';
 import type { Local } from './settings';
 import { message,newId,now,editable,writeTask } from './service';
 import { statusText } from './tasks';
+import { blankTask } from '../../domain/planner';
 
 type WorkType=Extract<RecordType,'goals'|'goal_checkins'|'projects'|'papers'|'literature_items'|'experiments'|'research_assets'|'conference_submissions'|'research_feedback'|'opportunities'|'application_events'|'entity_links'>;
 async function write(local:Local,type:WorkType,id:string|undefined,fields:Record<string,unknown>,deleted=false) {
@@ -19,9 +21,11 @@ async function write(local:Local,type:WorkType,id:string|undefined,fields:Record
 const date=(s:string)=>s||null;
 async function removeWithDetach(local:Local,type:WorkType,id:string,title:string) {
   if(!window.confirm(`Delete “${title}” locally? Linked task and entity references will be detached.`)) return;
-  const state=local.state,ops:Mutation[]=[];
-  const add=(kind:RecordType,recordId:EntityMap[RecordType]['id'],version:number,fields?:Record<string,unknown>)=>ops.push(({entity_type:kind,record_id:recordId,
-    expected_local_revision:state.revisions[recordId]??0,base_version:version,action:fields?'update':'delete',...(fields?{fields:fields as never}:{})}) as Mutation);
+  const state=local.state,ops:Mutation[]=[],detachedIds=new Set<string>([id]);
+  const add=(kind:RecordType,recordId:EntityMap[RecordType]['id'],version:number,fields?:Record<string,unknown>)=>{
+    if(!fields) detachedIds.add(recordId);
+    ops.push(({entity_type:kind,record_id:recordId,expected_local_revision:state.revisions[recordId]??0,base_version:version,action:fields?'update':'delete',...(fields?{fields:fields as never}:{})}) as Mutation);
+  };
   for(const task of state.records.tasks.filter(t=>!t.deleted_at&&((type==='goals'&&t.goal_id===id)||(type==='projects'&&t.project_id===id)))) {
     const fields=editable(task);add('tasks',task.id,task.version,{...fields,...(type==='goals'?{goal_id:null}:{project_id:null})});
   }
@@ -38,7 +42,7 @@ async function removeWithDetach(local:Local,type:WorkType,id:string,title:string
     for(const item of state.records.research_feedback.filter(x=>!x.deleted_at&&x.paper_id===id)) add('research_feedback',item.id,item.version);
   }
   if(type==='opportunities') for(const event of state.records.application_events.filter(x=>!x.deleted_at&&x.opportunity_id===id)) add('application_events',event.id,event.version);
-  for(const edge of state.records.entity_links.filter(e=>!e.deleted_at&&((e.from_type===type&&e.from_id===id)||(e.to_type===type&&e.to_id===id)))) add('entity_links',edge.id,edge.version);
+  for(const edge of state.records.entity_links.filter(e=>!e.deleted_at&&(detachedIds.has(e.from_id)||detachedIds.has(e.to_id)))) add('entity_links',edge.id,edge.version);
   const row=(state.records[type] as EntityMap[WorkType][]).find(r=>r.id===id);if(!row) return;add(type,row.id,row.version);
   await local.repo.commit({workspace_id:state.workspace.id,operation_id:newId(),operations:ops as [Mutation,...Mutation[]]});
 }
@@ -53,7 +57,7 @@ export function Goals({local}:{local:Local}) {
   const goals=local.state.records.goals.filter(g=>!g.deleted_at),tasks=local.state.records.tasks.filter(t=>!t.deleted_at);
   const [selected,setSelected]=useState('');
   return <><PageHeader title="Goals" actions={<span>{goals.length} active records</span>}/><Card>
-    <CreateForm title="Add goal" onSave={async d=>{const id=value(d,'id')||null,start=date(value(d,'start')),due=date(value(d,'due'));await write(local,'goals',undefined,{parent_goal_id:id as never,domain_id:null,title:value(d,'title'),period:value(d,'period'),status:'active',metric_unit:value(d,'unit')||null,target_value:value(d,'target')?Number(value(d,'target')):null,start_date:start,due_date:due,notes:value(d,'notes')||null});}}>
+    <CreateForm title="Add goal" onSave={async d=>{const parent=value(d,'id')||null,start=date(value(d,'start')),due=date(value(d,'due'));await write(local,'goals',undefined,{parent_goal_id:parent?uuid.parse(parent):null,domain_id:null,title:value(d,'title'),period:value(d,'period'),status:'active',metric_unit:value(d,'unit')||null,target_value:value(d,'target')?Number(value(d,'target')):null,start_date:start,due_date:due,notes:value(d,'notes')||null});}}>
       <Field label="Goal title" name="title" required/><div className="pair"><Field label="Period" name="period" kind="select"><option value="year">Year</option><option value="quarter">Quarter</option><option value="month">Month</option><option value="week">Week</option><option value="custom">Custom</option></Field>
       <Field label="Parent goal" name="id" kind="select"><option value="">No parent</option>{goals.map(g=><option key={g.id} value={g.id}>{g.title}</option>)}</Field></div>
       <div className="pair"><Field label="Metric unit" name="unit" placeholder="papers, hours, applications"/><Field label="Target value" name="target" type="number" min="0.001" step="any"/></div>
@@ -80,6 +84,7 @@ export function Projects({local}:{local:Local}) {
     <Button variant="destructive" onClick={()=>void removeWithDetach(local,'projects',p.id,p.title)}>Delete project and detach links</Button>
     <CreateForm title="Link project milestone goal" onSave={async d=>write(local,'entity_links',undefined,{from_type:'projects',from_id:p.id,to_type:'goals',to_id:value(d,'goal'),relation:'milestone'})}><Field label={`Milestone goal for ${p.title}`} name="goal" kind="select" required><option value="">Select goal</option>{goals.filter(g=>!local.state.records.entity_links.some(l=>!l.deleted_at&&l.from_type==='projects'&&l.from_id===p.id&&l.to_type==='goals'&&l.to_id===g.id)).map(g=><option key={g.id} value={g.id}>{g.title}</option>)}</Field></CreateForm>
     <div className="work-links">{local.state.records.entity_links.filter(l=>!l.deleted_at&&l.from_type==='projects'&&l.from_id===p.id&&l.to_type==='goals').map(l=><span key={l.id}>Milestone: {goals.find(g=>g.id===l.to_id)?.title??'Unavailable goal'}</span>)}</div>
+    <CreateForm title="Add task to project board" onSave={async d=>{const fields={...blankTask(value(d,'title')),project_id:p.id,status:enums.task_status.parse(value(d,'status')),description:value(d,'notes')||null};await writeTask(local.repo,local.state,undefined,fields);}}><Field label={`Project task title for ${p.title}`} name="title" required/><Field label="Initial task status" name="status" kind="select"><option value="inbox">inbox</option><option value="todo">todo</option><option value="in_progress">in progress</option><option value="blocked">blocked</option></Field><Field label="Task notes" name="notes" kind="textarea"/></CreateForm>
    <div className="kanban-lanes">{enums.task_status.options.filter((s):s is Exclude<typeof s,'archived'>=>s!=='archived').map(s=><div key={s}><b>{statusText(s)}</b>{tasks.filter(t=>t.project_id===p.id&&t.status===s).map(t=>{const choices=enums.task_status.options.filter((x):x is Exclude<typeof x,'archived'>=>x!=='archived'),next=choices[(choices.indexOf(t.status as typeof choices[number])+1)%choices.length]!;return <Button variant="secondary" className="kanban-task" key={t.id} aria-label={`Move ${t.title} to ${statusText(next)}`} onClick={()=>void writeTask(local.repo,local.state,t,{...editable(t),status:next})}>{t.title} · move to {statusText(next)}</Button>;})}</div>)}</div>
    </article>)}</Card></>;
 }
