@@ -43,7 +43,7 @@ function records(source:Source,zone:string) {
     const end=item.end_time?deadline(item.date,item.end_time,zone).due_at:null;
     const midnight=Temporal.PlainDate.from(item.date).toZonedDateTime(zone).toInstant();
     data.push({kind:'tasks',key,title:item.title,timed:start&&end?{start,end}:undefined,
-      fields:{...blankTask(item.title),description:item.description??null,status:'todo',
+      fields:{...blankTask(item.title),sort_order:index,description:item.description??null,status:'todo',
         estimated_min:item.duration_min??(start&&end?(Date.parse(end)-Date.parse(start))/60000:null),
         earliest_at:instant.parse(midnight.toString()),due_date:item.date,tags:item.category?[item.category.toLowerCase()]:[]}});
   }
@@ -95,9 +95,18 @@ export async function previewImport(repo:LocalRepository,filename:string,checksu
     if(known.has(key))duplicates++;
     else {if(row.timed)counts.calendar_blocks=(counts.calendar_blocks??0)+1;known.set(key,newId());counts[row.kind]=(counts[row.kind]??0)+1;}
   }
-  return {source,checksum,filename,recovery:backup,revision:revision(state),counts,duplicates,errors:[],};
+  const errors:string[]=[];
+  const existing=existingMap(state);
+  const slots=values.filter(row=>row.timed&&!existing.has(keyOf(row.kind,row.key))).sort((a,b)=>Date.parse(a.timed!.start)-Date.parse(b.timed!.start));
+  for(const [i,row] of slots.entries()){
+    const {start,end}=row.timed!;
+    if(i&&Date.parse(slots[i-1]!.timed!.end)>Date.parse(start)){errors.push(`Overlapping time ranges near ${row.title}. Correct the file and retry.`);break;}
+    try{timedWork(state,row.title,newId(),start,end);}catch(e){errors.push(e instanceof Error?e.message:'Invalid calendar time.');break;}
+  }
+  return {source,checksum,filename,recovery:backup,revision:revision(state),counts,duplicates,errors};
 }
 export async function commitImport(repo:LocalRepository,draft:ImportDraft) {
+  if(draft.errors.length)throw Error(draft.errors[0]);
   return repo.transact(s=>{
     if(revision(s)!==draft.revision)throw Error('Workspace changed after preview. Reload and review the import again.');
     const source=sourceSchema.parse(draft.source),values=records(source,s.workspace.timezone),known=existingMap(s);

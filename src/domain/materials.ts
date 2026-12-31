@@ -58,7 +58,7 @@ export async function materials(files:File[]){
     function add(label:string,notes='',date?:string){
       if(!label.trim())return;
       const heading=section.slice(0,200);
-      let group=modules.at(-1);
+      let group=modules.find(m=>m.title===heading);
       if(group?.title!==heading){group={title:heading,topics:[]};modules.push(group);}
       group.topics.push({title:label.trim().slice(0,200),description:[label.length>200?label:'',notes].filter(Boolean).join('\n'),...(date?{start_date:localDate.parse(date)}:{})});
     }

@@ -14,6 +14,34 @@ import { phase3RecordsSchema,previewRestore } from '../../src/domain/archive';
 import { workspaceSchema } from '../../src/domain/entities';
 import { events,conflicts } from '../../src/domain/recurrence';
 import { blankTask } from '../../src/domain/planner';
+import {addWork,previewImport,commitImport} from '../../src/features/local/import';
+import {localDate} from '../../src/domain/time';
+
+it('imports date-only targets and linked timed work atomically in workspace time',async()=>{
+  const data=fixture();data.workspace.timezone='America/New_York';
+  const repo=new LocalRepository(data.workspace.id,{now:()=>instant.parse('2027-01-01T00:00:00Z')});
+  await repo.initialize(data);
+  try{
+    const source=parseStudySource('a.csv','title,date,start_time,end_time,category\nDraft,2027-01-02,,,Notes\nReview,2027-01-02,09:00,09:45,Reading');
+    const preview=()=>previewImport(repo,'a.csv','a'.repeat(64),source);
+    const draft=await preview();expect((await repo.snapshot()).records.tasks).toHaveLength(0);
+    await commitImport(repo,draft);
+    const {tasks,calendar_blocks}= (await repo.snapshot()).records;
+    expect(tasks).toHaveLength(2);expect(calendar_blocks).toHaveLength(1);
+    expect(calendar_blocks[0]?.task_id).toBe(tasks.find(t=>t.title==='Review')?.id);
+    expect(Date.parse(calendar_blocks[0]!.start_at!)).toBe(Date.parse('2027-01-02T14:00:00Z'));
+    expect((await preview()).duplicates).toBe(2);
+    await expect(commitImport(repo,draft)).rejects.toThrow(/changed/);
+    await expect(addWork(repo,{title:'Conflict',date:localDate.parse('2027-01-02'),start:'09:15',minutes:45,category:'Notes',notes:''})).rejects.toThrow(/conflict/);
+    expect((await repo.snapshot()).records.tasks).toHaveLength(2);
+  }finally{repo.close();}
+});
+
+it('reads daily track details and rejects incomplete time ranges',()=>{
+  const html='<table><thead><tr><th>Date</th><th>Lab</th></tr></thead><tbody><tr id="r2027-01-03"><td><label><input type="checkbox"><b>Test</b></label><details><p>Notes &amp; results</p><script>throw Error()</script></details></td></tr></tbody></table>';
+  expect(parseStudySource('plan.html',html).schedule).toMatchObject([{title:'Test',category:'Lab',description:'Notes & results',date:'2027-01-03'}]);
+  expect(()=>parseStudySource('x.csv','title,date,start\nRead,2027-01-03,09:00')).toThrow();
+});
 
 let sequence=0;
 const id=():UUID=>uuid.parse(`10000000-0000-4000-8000-${String(++sequence).padStart(12,'0')}`);

@@ -85,7 +85,7 @@ export function schedule(data:Snapshot,request:Request) {
   const deadline=(t:Task)=>t.due_at?Date.parse(t.due_at):t.due_date?Temporal.PlainDate.from(t.due_date).add({days:1}).toZonedDateTime(zone).epochMilliseconds:Infinity;
   const ready=(t:Task)=>Math.max(Date.parse(now),t.earliest_at?Date.parse(t.earliest_at):0);
   const weight=(t:Task)=>grid[0]!.mode!=='normal' && t.domain_id ? settings.mode_weights[t.domain_id]??1 : 1;
-  const tasks=data.records.tasks.filter(t=>!t.deleted_at && !['done','archived'].includes(t.status)).sort((a,b)=>
+  const tasks=data.records.tasks.filter(t=>!t.deleted_at && !['done','archived'].includes(t.status) && ready(t)<end).sort((a,b)=>
     deadline(a)-deadline(b)||a.priority.localeCompare(b.priority)||ready(a)-ready(b)||weight(b)-weight(a)||
     Math.abs(energy[a.energy_demand]-energy[grid[0]!.level])-Math.abs(energy[b.energy_demand]-energy[grid[0]!.level])||
     (a.estimated_min??0)-(b.estimated_min??0)||a.id.localeCompare(b.id));

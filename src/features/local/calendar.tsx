@@ -21,6 +21,8 @@ import { dateAt } from '../../domain/planner';
 import type { EntityMap } from '../../domain/entities';
 import { base,batch } from './planning';
 import { message,newId } from './service';
+import { Daily } from './daily';
+import { SourceImporter } from './study';
 
 type Draft={block?:EntityMap['calendar_blocks'];series?:EntityMap['recurrence_rules'];occurrence?:string;allDay:boolean;start:string;end:string;title:string;kind:Block['kind'];task:string;rule:string;mode:'one'|'series'};
 function localInput(ms:number,zone:string) {
@@ -159,6 +161,11 @@ export function Calendar() {
   const title='Calendar';
   return <><PageHeader title={title} actions={<Button onClick={()=>open()}><Plus/>Add event</Button>}>
     <p>{new Intl.DateTimeFormat(state.workspace.locale,{dateStyle:'full',timeZone:zone}).format(new Date(current))} · {zone}</p></PageHeader>
+    <details><summary>Import schedule or roadmap</summary><SourceImporter local={local}/></details>
+    <Daily schedule={t=>{
+      const start=Temporal.PlainDate.from(t.due_date!).toPlainDateTime(state.workspace.settings.daily_start);
+      setDraft({...initial(zone,Date.parse(current)),title:t.title,task:t.id,start:start.toString({smallestUnit:'minute'}),end:start.add({minutes:t.estimated_min??30}).toString({smallestUnit:'minute'})});fail('');
+    }}/>
     <Card className="calendar-card"><FullCalendar plugins={[dayGridPlugin,timeGridPlugin,multiMonthPlugin,interactionPlugin,luxonPlugin]} initialView="timeGridWeek" timeZone={zone}
       headerToolbar={{left:'prev,next today',center:'title',right:'timeGridDay,timeGridWeek,dayGridMonth,multiMonthYear'}} selectable selectMirror editable eventStartEditable eventDurationEditable
       slotMinTime={`${state.workspace.settings.daily_start}:00`} slotMaxTime={`${state.workspace.settings.daily_end}:00`} events={input}

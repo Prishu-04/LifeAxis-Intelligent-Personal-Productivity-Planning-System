@@ -14,6 +14,27 @@ async function draft(page: Page, text: string) {
   await page.getByRole('button',{name:'Review draft'}).click();
 }
 
+test('daily plan import, completion and timed extra work survive reload',async({page})=>{
+  await onboard(page);
+  await page.goto('/calendar');
+  await page.getByText('Import schedule or roadmap').click();
+  const date=await page.getByLabel('Jump to date').inputValue();
+  await page.getByLabel('Study or university source file').setInputFiles({name:'schedule.csv',mimeType:'text/csv',buffer:Buffer.from(`title,date,category,duration_min\nReview sample,${date},Lab,30`)});
+  await page.getByText('Download recovery snapshot').click();
+  await page.getByRole('button',{name:'Import new records'}).click();
+  await page.getByLabel('Review sample').click();
+  await expect(page.getByText(/1 \/ 1 targets complete/)).toBeVisible();
+  await page.getByRole('button',{name:'Add work',exact:true}).click();
+  await page.getByLabel('Work title').fill('Extra practice');
+  await page.getByLabel('Start time (optional)').fill('12:00');
+  await page.getByRole('button',{name:'Save work'}).click();
+  await expect(page.locator('.daily-scroll').getByText('Booked')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Review sample')).toBeChecked();
+  await expect(page.locator('.fc-event').filter({hasText:'Extra practice'})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
 test('offline navigation, task CRUD, checklist, completion, trash and recovery',async ({page,context}) => {
   await onboard(page);
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
