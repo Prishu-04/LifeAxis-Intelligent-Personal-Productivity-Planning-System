@@ -39,7 +39,7 @@ function display(e:ReturnType<typeof events>[number]):EventInput {
     borderColor:b.kind==='fixed'?'#818cf8':b.kind==='protected'?'#fb7185':b.kind==='actual'?'#34d399':'#2dd4bf',extendedProps:{event:e}};
 }
 
-export function Calendar() {
+export function Calendar({date}:{date?:string}) {
   const {local,current}=useContext(WorkspaceContext)!;
   const {state,repo}=local;const {timezone:zone}=state.workspace;
   const [draft,setDraft]=useState<Draft|null>(null),[error,fail]=useState(''),[busy,wait]=useState(false),[notice,notify]=useState('');
@@ -166,11 +166,11 @@ export function Calendar() {
   return <><PageHeader title={title} actions={<Button onClick={()=>open()}><Plus/>Add event</Button>}>
     <p>{new Intl.DateTimeFormat(state.workspace.locale,{dateStyle:'full',timeZone:zone}).format(new Date(current))} · {zone}</p></PageHeader>
     <details><summary>Import schedule or roadmap</summary><SourceImporter local={local}/></details>
-    <Daily schedule={t=>{
+    <Daily initialDate={date} schedule={t=>{
       const start=Temporal.PlainDate.from(t.due_date!).toPlainDateTime(state.workspace.settings.daily_start);
       setDraft({...initial(zone,Date.parse(current)),title:t.title,task:t.id,start:start.toString({smallestUnit:'minute'}),end:start.add({minutes:t.estimated_min??30}).toString({smallestUnit:'minute'})});fail('');
     }}/>
-    <Card className="calendar-card"><FullCalendar plugins={[dayGridPlugin,timeGridPlugin,multiMonthPlugin,interactionPlugin,luxonPlugin]} initialView="timeGridWeek" timeZone={zone}
+    <Card className="calendar-card"><FullCalendar initialDate={localDate.safeParse(date).data} plugins={[dayGridPlugin,timeGridPlugin,multiMonthPlugin,interactionPlugin,luxonPlugin]} initialView="timeGridWeek" timeZone={zone}
       headerToolbar={{left:'prev,next today',center:'title',right:'timeGridDay,timeGridWeek,dayGridMonth,multiMonthYear'}} selectable selectMirror editable eventStartEditable eventDurationEditable
       slotMinTime={`${state.workspace.settings.daily_start}:00`} slotMaxTime={`${state.workspace.settings.daily_end}:00`} events={input}
       datesSet={arg=>setWindow({start:arg.start.getTime(),end:arg.end.getTime()})} select={select}

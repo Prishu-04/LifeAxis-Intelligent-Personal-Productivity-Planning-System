@@ -30,7 +30,7 @@ test('a project idea can be scheduled from the library without starting a projec
   await page.getByRole('button',{name:'Save work'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto('/calendar');
-  await expect(page.locator('.daily-scroll').getByText(/Synthetic idea/)).toBeVisible();
+  await expect(page.getByRole('checkbox',{name:/Synthetic idea/})).toBeVisible();
 });
 
 test('daily plan import, completion and timed extra work survive reload',async({page})=>{

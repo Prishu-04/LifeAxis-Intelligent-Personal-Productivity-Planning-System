@@ -1,6 +1,7 @@
 'use client';
 
-import { useContext, useState } from 'react';
+import { Suspense, useContext, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, Clock3, Flag, Inbox, ListChecks, Moon, Plus, Sun } from 'lucide-react';
 import { WorkspaceContext } from '../../components/shell';
@@ -37,15 +38,21 @@ function TaskPage() {
     </div><TaskList local={local} tasks={visible} edit={edit} empty={status==='trash' ? 'Trash is empty.' : 'No matching tasks. Add a task or change the filters.'} /></Card></>;
 }
 
+function PlannerView({title,detail}:{title:string;detail?:string}){
+  const {local,current}=useContext(WorkspaceContext)!;
+  const params=useSearchParams();
+  const date=params.get('date')??'',find=params.get('find')??'';
+  return title==='Calendar'?<Calendar key={date} date={date}/>:<Study key={find} initialQuery={find} local={local} current={current} detail={detail}/>;
+}
+
 export function Workspace({ title,detail }: { title: string;detail?:string }) {
   const { local, current, tasks, edit, light, changeTheme } = useContext(WorkspaceContext)!;
   const { workspace } = local.state;
   const zone = workspace.timezone;
   if (title==='Settings') return <SettingsPage local={local} theme={<Button variant="secondary" onClick={changeTheme}>{light ? <Moon /> : <Sun />}Switch to {light ? 'dark' : 'light'} mode</Button>} />;
   if (title==='Tasks') return <TaskPage />;
-  if (title==='Calendar') return <Calendar />;
+  if (title==='Calendar'||title==='Study'||title==='Study roadmap') return <Suspense fallback={<p role="status">Opening {title}…</p>}><PlannerView title={title} detail={detail}/></Suspense>;
   if (title==='Focus') return <Focus local={local}/>;
-  if (title==='Study'||title==='Study roadmap') return <Study local={local} current={current} detail={detail}/>;
   if (title==='University') return <University local={local} current={current}/>;
   if (title==='Goals') return <Goals local={local}/>;
   if (title==='Projects') return <Projects local={local}/>;

@@ -162,9 +162,9 @@ function MockForm({local,close}:{local:Local;close:()=>void}) {
   </form></Dialog>;
 }
 
-export function Study({local,current,detail}:{local:Local;current:Instant;detail?:string}) {
+export function Study({local,current,detail,initialQuery=''}:{local:Local;current:Instant;detail?:string;initialQuery?:string}) {
   const [schedule,plan]=useState<Topic|null>(null),[limit,show]=useState(80);
-  const [query,search]=useState(()=>typeof window==='undefined'?'':new URLSearchParams(window.location.search).get('find')??''),[filter,setFilter]=useState('all'),[selected,pick]=useState<Topic|null>(null),[mock,setMock]=useState(false),[domain,choose]=useState('');
+  const [query,search]=useState(initialQuery),[filter,setFilter]=useState('all'),[selected,pick]=useState<Topic|null>(null),[mock,setMock]=useState(false),[domain,choose]=useState('');
   const data=local.state.records,today=dateAt(current,local.state.workspace.timezone);
   const roadmaps=data.roadmaps.filter(r=>!r.deleted_at),modules=data.study_modules.filter(m=>!m.deleted_at),topics=data.study_topics.filter(t=>!t.deleted_at);
   const byModule=new Map(modules.map(m=>[m.id,m])),byRoadmap=new Map(roadmaps.map(r=>[r.id,r]));

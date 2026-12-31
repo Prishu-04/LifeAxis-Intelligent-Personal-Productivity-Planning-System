@@ -28,10 +28,10 @@ export function ScheduleWork({date,topic,category='Other work',close}:{date:stri
   </form></Dialog>;
 }
 
-export function Daily({schedule}:{schedule:(task:Task)=>void}){
+export function Daily({schedule,initialDate}:{schedule:(task:Task)=>void;initialDate?:string}){
   const {local,current,tasks,edit}=useContext(WorkspaceContext)!;
   const today=dateAt(current,local.state.workspace.timezone);
-  const [anchor,jump]=useState<string>(()=>typeof window==='undefined'?today:localDate.safeParse(new URLSearchParams(window.location.search).get('date')).data??today),[adding,add]=useState(''),[error,fail]=useState(''),[busy,wait]=useState(false);
+  const [anchor,jump]=useState<string>(()=>localDate.safeParse(initialDate).data??today),[adding,add]=useState(''),[error,fail]=useState(''),[busy,wait]=useState(false);
   const [track,filter]=useState(''),[project,setProject]=useState(false);
   const weekend='projects & research';
   const labels=Object.fromEntries(local.state.records.import_runs.filter(r=>!r.deleted_at).flatMap(r=>Object.entries(r.summary).filter(([key])=>key.startsWith('day/'))));
