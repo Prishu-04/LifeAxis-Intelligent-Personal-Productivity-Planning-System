@@ -105,6 +105,10 @@ export function Calendar() {
           const id=newId();
           return batch(s,[{...base(s,'recurrence_rules'),record_id:id,action:'create',base_version:0,fields:series}]);
         }
+        if(!value.block&&block.task_id&&block.start_at&&block.end_at){
+          const start=Date.parse(block.start_at),end=Date.parse(block.end_at);
+          if(events(s,start,end).some(e=>e.block.kind==='fixed'||e.block.kind==='protected'))throw Error('This overlaps a fixed or protected event. Choose another time.');
+        }
         const old=value.block?s.records.calendar_blocks.find(b=>b.id===value.block!.id):undefined;
         const b=base(s,'calendar_blocks',old);
         return batch(s,[old?{...b,action:'update',fields:block}:{...b,action:'create',base_version:0,fields:block}]);

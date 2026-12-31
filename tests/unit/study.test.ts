@@ -41,6 +41,10 @@ it('reads daily track details and rejects incomplete time ranges',()=>{
   const html='<table><thead><tr><th>Date</th><th>Lab</th></tr></thead><tbody><tr id="r2027-01-03"><td><label><input type="checkbox"><b>Test</b></label><details><p>Notes &amp; results</p><script>throw Error()</script></details></td></tr></tbody></table>';
   expect(parseStudySource('plan.html',html).schedule).toMatchObject([{title:'Test',category:'Lab',description:'Notes & results',date:'2027-01-03'}]);
   expect(()=>parseStudySource('x.csv','title,date,start\nRead,2027-01-03,09:00')).toThrow();
+  const inline=html.replace('<td>','<th>3 Jan<small>Sun</small><small>Assessment</small></th><td>').replace(/<details>.*<\/details>/,'Run a sample');
+  const parsed=parseStudySource('inline.html',inline);
+  expect(parsed.day_labels).toEqual({'2027-01-03':'Assessment'});
+  expect(parsed.schedule?.[0]?.description).toBe('Run a sample');
 });
 
 let sequence=0;

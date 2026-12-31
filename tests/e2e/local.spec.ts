@@ -14,6 +14,25 @@ async function draft(page: Page, text: string) {
   await page.getByRole('button',{name:'Review draft'}).click();
 }
 
+test('a project idea can be scheduled from the library without starting a project',async({page})=>{
+  await onboard(page);
+  await page.goto('/study');
+  const source='<script>const DATA = {projects:[{id:"S1",title:"Synthetic idea",phase:"P1",level:"Mini"}]}; throw Error("never execute");</script>';
+  await page.getByLabel('Study or university source file').setInputFiles({name:'Project_Menu.html',mimeType:'text/html',buffer:Buffer.from(source)});
+  await page.getByText('Download recovery snapshot').click();
+  await page.getByRole('button',{name:'Import new records'}).click();
+  await expect(page.locator('.topic-row').filter({hasText:'Synthetic idea'})).toBeVisible();
+  await page.goto('/projects');
+  await page.getByText('Browse imported project ideas').click();
+  await expect(page.getByLabel('Search study')).toHaveValue('Project ideas');
+  await page.locator('.topic-row').filter({hasText:'Synthetic idea'}).click();
+  await page.getByText('Schedule this item').click();
+  await page.getByRole('button',{name:'Save work'}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/calendar');
+  await expect(page.locator('.daily-scroll').getByText(/Synthetic idea/)).toBeVisible();
+});
+
 test('daily plan import, completion and timed extra work survive reload',async({page})=>{
   await onboard(page);
   await page.goto('/calendar');

@@ -7,6 +7,8 @@ import { enums } from '../../domain/enums';
 import { type Task, type TaskFields } from '../../domain/entities';
 import { uuid } from '../../domain/ids';
 import { blankTask, dateAt, deadline, parseQuickAdd, zoned } from '../../domain/planner';
+import { Temporal } from '@js-temporal/polyfill';
+import { instant } from '../../domain/time';
 import { editable, message, newId, now, writeTask } from './service';
 import type { Local } from './settings';
 import type { State } from '../../lib/repository';
@@ -53,6 +55,9 @@ export function TaskEditor({ local, task, close, rank }: { local: Local; task?: 
         const unchangedTime = draft.due_at && dateAt(draft.due_at,zone)===date && zoned(draft.due_at,zone).toPlainTime().toString({smallestUnit:'minute'})===time;
         const fields = { ...draft, ...(unchangedTime ? {} : deadline(date,time,zone)), tags:tags.split(',').map(t => t.trim()).filter(Boolean),
           completed_at:draft.status==='done' ? draft.completed_at ?? now() : null };
+        if(task?.due_date&&task.due_date!==date&&task.earliest_at&&source.records.import_keys.some(k=>k.entity_id===task.id&&k.source_kind==='study_source')){
+          fields.earliest_at=date?instant.parse(Temporal.PlainDate.from(date).toZonedDateTime(zone).toInstant().toString()):null;
+        }
         await writeTask(local.repo,source,task,fields); close();
       } catch (e) { fail(message(e)); } finally { wait(false); }
     }}>
