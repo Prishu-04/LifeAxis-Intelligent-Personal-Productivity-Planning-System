@@ -13,6 +13,7 @@ import { webcrypto } from 'node:crypto';
 import { phase3RecordsSchema,previewRestore } from '../../src/domain/archive';
 import { workspaceSchema } from '../../src/domain/entities';
 import { events,conflicts } from '../../src/domain/recurrence';
+import { blankTask } from '../../src/domain/planner';
 
 let sequence=0;
 const id=():UUID=>uuid.parse(`10000000-0000-4000-8000-${String(++sequence).padStart(12,'0')}`);
@@ -140,4 +141,16 @@ it('rejects circular goal ancestry, duplicate date snapshots and cross-workspace
   state.records.goal_checkins=[];
   state.records.entity_links=[{...columns(state.workspace.id),from_type:'goals',from_id:a,to_type:'tasks',to_id:id(),relation:'supports'}];
   expect(()=>validateLinks(state)).toThrow(/entity link/i);
+  const foreignId=id(),foreignWorkspace=uuid.parse('20000000-0000-4000-8000-000000000001');
+  state.records.tasks=[{...columns(foreignWorkspace),...blankTask('Foreign workspace task'),id:foreignId}];
+  state.records.entity_links=[{...columns(state.workspace.id),from_type:'goals',from_id:a,to_type:'tasks',to_id:foreignId,relation:'supports'}];
+  expect(()=>validateLinks(state)).toThrow(/incorrect workspace/i);
+});
+
+it('validates goal and project date ranges and restricts reference URLs to HTTP(S)',()=>{
+  const state=fixture(),base=columns(state.workspace.id);
+  const goal={...base,parent_goal_id:null,domain_id:null,title:'Synthetic goal',period:'quarter',status:'active',metric_unit:'reviews',target_value:3,start_date:'2027-03-01',due_date:'2027-02-28',notes:null};
+  const project={...base,title:'Synthetic project',description:null,status:'planned',domain_id:null,repo_url:'javascript:alert(1)',doc_url:null,start_date:null,due_date:null,blockers:null};
+  expect(()=>entitySchemas.goals.parse(goal)).toThrow(/due date/i);
+  expect(()=>entitySchemas.projects.parse(project)).toThrow();
 });

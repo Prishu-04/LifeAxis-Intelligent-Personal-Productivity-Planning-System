@@ -225,6 +225,8 @@ test('goals, projects, research and career records persist locally with linked t
   await page.getByLabel('Paper title').fill('Synthetic paper record');
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await expect(page.getByRole('button',{name:/Synthetic paper record/})).toBeVisible();
+  await page.getByRole('tab',{name:'Experiments'}).click();
+  await expect(page.getByRole('tabpanel',{name:'Experiments'})).toBeVisible();
   await page.goto('/career');
   await page.getByText('Add opportunity',{exact:true}).click();
   await page.getByLabel('Company',{exact:true}).fill('Synthetic Systems');

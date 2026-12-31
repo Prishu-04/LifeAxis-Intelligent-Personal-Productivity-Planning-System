@@ -168,5 +168,9 @@ progress::-moz-progress-bar { background: currentColor; }
 .kanban-task { text-align:left; padding:8px; border:1px solid var(--line); border-radius:7px; background:var(--color-surface); }
 .research-tabs { grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); margin:16px 0; }
 .research-tabs section { min-width:0; }
+.research-tablist { display:flex; gap:6px; overflow-x:auto; margin:16px 0; border-bottom:1px solid var(--line); }
+.research-tablist [role="tab"] { flex:none; padding:10px 12px; background:transparent; border:0; border-bottom:2px solid transparent; color:var(--color-muted); }
+.research-tablist [aria-selected="true"] { color:var(--color-primary); border-color:currentColor; }
+.submission-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; border-top:1px solid var(--line); }
 @media(max-width:900px) { .work-grid { grid-template-columns:1fr; } .work-heading { align-items:start; flex-direction:column; } }
 @media (max-width:900px) { .study-grid { grid-template-columns:1fr; } }

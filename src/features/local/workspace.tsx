@@ -57,9 +57,10 @@ export function Workspace({ title,detail }: { title: string;detail?:string }) {
   const inbox = tasks.filter(t => t.status==='inbox');
   const due = tasks.filter(t => (t.due_date || t.due_at) && t.status!=='done' && t.status!=='archived')
     .sort((a,b) => (dueLabel(a,zone)! + (a.due_date?' 23:59':'')).localeCompare(dueLabel(b,zone)! + (b.due_date?' 23:59':'')));
-  const externalDue=[...local.state.records.conference_submissions.filter(s=>!s.deleted_at&&s.status!=='submitted'&&s.status!=='accepted'&&s.status!=='rejected'&&s.status!=='withdrawn'&&(s.deadline_date||s.deadline_at)).map(s=>({id:s.id,title:`${s.venue} submission`,date:s.deadline_date??s.deadline_at!.slice(0,10),href:'/research',task:s.task_id})),
-    ...local.state.records.opportunities.filter(o=>!o.deleted_at&&!['rejected','closed','offer'].includes(o.stage)&&(o.deadline_date||o.deadline_at)).map(o=>({id:o.id,title:`${o.company} · ${o.role}`,date:o.deadline_date??o.deadline_at!.slice(0,10),href:'/career',task:o.next_task_id}))]
-    .sort((a,b)=>a.date.localeCompare(b.date));
+  const externalDue=[...local.state.records.conference_submissions.filter(s=>!s.deleted_at&&s.status!=='submitted'&&s.status!=='accepted'&&s.status!=='rejected'&&s.status!=='withdrawn'&&(s.deadline_date||s.deadline_at)).map(s=>({id:s.id,title:`${s.venue} submission`,date:s.deadline_at?zoned(s.deadline_at,zone).toPlainDateTime().toString({smallestUnit:'minute'}).replace('T',' '):s.deadline_date!,href:'/research',taskId:s.task_id})),
+    ...local.state.records.opportunities.filter(o=>!o.deleted_at&&!['rejected','closed','offer'].includes(o.stage)&&(o.deadline_date||o.deadline_at)).map(o=>({id:o.id,title:`${o.company} · ${o.role}`,date:o.deadline_at?zoned(o.deadline_at,zone).toPlainDateTime().toString({smallestUnit:'minute'}).replace('T',' '):o.deadline_date!,href:'/career',taskId:o.next_task_id}))];
+  const upcoming=[...due.map(t=>({id:t.id,title:t.title,date:dueLabel(t,zone)??'',taskId:t.id,href:''})),...externalDue]
+    .sort((a,b)=>(a.date+(a.date.length===10?' 23:59':'')).localeCompare(b.date+(b.date.length===10?' 23:59':''))).slice(0,5);
   const free = [1,2,3].find(n => !top.some(t => t.top_rank===n));
   const date = new Intl.DateTimeFormat(workspace.locale,{dateStyle:'full',timeZone:zone}).format(new Date(current));
   const timeline = <Card className="timeline"><SectionHeader title="Next planned events" />
@@ -75,7 +76,7 @@ export function Workspace({ title,detail }: { title: string;detail?:string }) {
         <StatCard label="Top priorities" icon={<ListChecks className="teal" />} value={`${top.length} / 3`} detail={`${top.filter(t => t.status==='done').length} completed`}>{null}</StatCard>
         <StatCard label="Inbox" icon={<Inbox className="violet" />} value={inbox.length} detail="Awaiting review">{null}</StatCard>
         <StatCard label="Available today" icon={<Clock3 className="amber" />} value={`${Math.floor(minutes/60)}h ${minutes%60}m`} detail="Remaining in your windows">{null}</StatCard>
-        <StatCard label="Open deadlines" icon={<Flag className="rose" />} value={due.length} detail="Including overdue">{null}</StatCard>
+         <StatCard label="Open deadlines" icon={<Flag className="rose" />} value={due.length+externalDue.length} detail="Including linked research and career">{null}</StatCard>
       </div>
       <div className="panels">
         <Card><SectionHeader title="Inbox"><Link href="/tasks">All tasks <ArrowRight /></Link></SectionHeader>
@@ -84,7 +85,7 @@ export function Workspace({ title,detail }: { title: string;detail?:string }) {
           <TaskList local={local} tasks={top} edit={edit} empty="Star up to three tasks to focus on today." />
           {free && <Button variant="secondary" onClick={() => edit(undefined,free)}><Plus />Add priority</Button>}</Card>
         <div className="stack">{timeline}<Scheduler compact/></div>
-         <Card><SectionHeader title="Upcoming deadlines" />{due.slice(0,5).map(t => <button key={t.id} className="deadline w-full text-left" onClick={() => edit(t)}><Flag /><b>{t.title}</b><span>{dueLabel(t,zone)}</span></button>)}{externalDue.slice(0,Math.max(0,5-due.length)).map(item=>{const linked=item.task?tasks.find(t=>t.id===item.task):undefined;return <button key={`${item.href}/${item.id}`} className="deadline w-full text-left" onClick={()=>linked?edit(linked):window.location.assign(item.href)}><Flag /><b>{item.title}</b><span>{item.date}{linked?' · Open next task':' · Open record'}</span></button>;})}{!due.length&&!externalDue.length&&<EmptyState>No open deadlines.</EmptyState>}</Card>
+          <Card><SectionHeader title="Upcoming deadlines" />{upcoming.length?upcoming.map(item=>{const linked=item.taskId?tasks.find(t=>t.id===item.taskId):undefined;return <button key={`${item.href}/${item.id}`} className="deadline w-full text-left" onClick={()=>linked?edit(linked):window.location.assign(item.href)}><Flag /><b>{item.title}</b><span>{item.date}{linked&&item.href?' · Open next task':''}</span></button>;}):<EmptyState>No open deadlines.</EmptyState>}</Card>
          <Card><SectionHeader title="Study progress"><Link href="/study">Open Study <ArrowRight/></Link></SectionHeader><p>{local.state.records.study_topics.filter(t=>t.status!=='not_started'&&!t.deleted_at).length} topics in progress · {local.state.records.study_topics.filter(t=>t.status==='mastered'&&!t.deleted_at).length} independently mastered</p></Card>
         <Focus local={local} compact/>
       </div></>
