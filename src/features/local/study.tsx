@@ -20,22 +20,39 @@ type Topic=EntityMap['study_topics'];
 const statusLabel=(s:string)=>s.replace('_',' ');
 export function SourceImporter({local}:{local:Local}) {
   const [draft,setDraft]=useState<ImportDraft|null>(null),[error,fail]=useState(''),[busy,wait]=useState(false),[result,done]=useState(''),[recoverySaved,saved]=useState(false);
-  async function choose(file?:File) {
-    setDraft(null);fail('');done('');saved(false);if(!file)return;
-    if(file.size>20*1024*1024){fail('Source exceeds 20 MiB.');return;}
-    try {const raw=await file.text(),source=parseStudySource(file.name,raw);setDraft(await previewImport(local.repo,file.name,await checksum(raw),source));}
-    catch(e){fail(message(e));}
+  const [refs,setRefs]=useState<File[]>([]),[matches,setMatches]=useState<string[]>([]),[skip,setSkip]=useState<string[]>([]);
+  async function choose(files:File[]) {
+    setDraft(null);fail('');done('');saved(false);setRefs([]);setMatches([]);setSkip([]);
+    const file=files[0];if(!file)return;
+    wait(true);
+    try {
+      if(file.size>20*1024*1024)throw Error('Source exceeds 20 MiB.');
+      if(files.length>1||/\.(docx|txt|md|png)$|^(student_lookup|aiml|tech |tech_|gateprep|gate_da|project_menu|plansync|weekly_routine)/i.test(file.name)){
+        const {materials}=await import('../../domain/materials');
+        const {source,references,skipped}=await materials(files);
+        setRefs(references);setSkip(skipped);
+        if(source)setDraft(await previewImport(local.repo,`${files.length} source files`,await checksum(JSON.stringify(source)),source));
+      }else{
+        const raw=await file.text(),source=parseStudySource(file.name,raw);
+        setDraft(await previewImport(local.repo,file.name,await checksum(raw),source));
+      }
+    }catch(e){fail(message(e));}finally{wait(false);}
   }
-  return <Card className="stack"><SectionHeader title="Import source"/><p>JSON, CSV, or passive HTML. Scripts and inline handlers are discarded. Preview is required; duplicate source keys never overwrite progress.</p>
-    <Field label="Study or university source file" type="file" accept=".json,.csv,.html,.htm,application/json,text/csv,text/html" onChange={e=>void choose(e.target.files?.[0])}/>
-    {error&&<p role="alert">{error}</p>}{result&&<p role="status">{result}</p>}
+  return <Card className="stack"><SectionHeader title="Import source"/><p>Select the CAREER folder, or choose a study plan, roadmap or schedule. Files stay on this device. For a schedule CSV use title, date, category, duration_min and optional start_time and end_time.</p>
+    <Field label="Study or university source file" type="file" disabled={busy} accept=".json,.csv,.html,.htm,.docx,.md,.txt,.png" onChange={e=>{void choose(Array.from(e.target.files??[]));e.target.value='';}}/>
+    <label>Import CAREER folder<input type="file" multiple {...{webkitdirectory:''}} disabled={busy} onChange={e=>{void choose(Array.from(e.target.files??[]));e.target.value='';}}/></label>
+    {busy&&<p role="status">Processing local records?</p>}
+    {!!refs.length&&<details><summary>Private references ? available while this page stays open</summary>{refs.map(file=>file.name.endsWith('.png')?<Button key={file.name} variant="secondary" onClick={()=>{const url=URL.createObjectURL(new Blob([file],{type:'image/png'}));window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000);}}>{file.name}</Button>:<form key={file.name} onSubmit={async e=>{e.preventDefault();try{const q=String(new FormData(e.currentTarget).get('query')).trim();if(q.length>=3)setMatches(await (await import('../../domain/materials')).lookup(file,q));}catch(e){fail(message(e));}}}><Field label="Student lookup" name="query" minLength={3} required/><Button type="submit">Search local directory</Button>{matches.map((m,i)=><p key={i}>{m}</p>)}</form>)}</details>}
+    {error&&<p role="alert">{error}</p>}{result&&<p role="status">{result} <Link href="/calendar">Daily targets</Link> ? <Link href="/study">Study library</Link></p>}
     {draft&&<Dialog title="Review source import" close={()=>!busy&&setDraft(null)}><div className="stack">
       <p><b>{draft.filename}</b> · SHA-256 {draft.checksum.slice(0,16)}…</p>
       <p>New records: {Object.entries(draft.counts).map(([k,v])=>`${k} ${v}`).join(' · ')||'none'} · Duplicates skipped: {draft.duplicates}</p>
-      <details><summary>Mapping preview</summary>{draft.source.kind==='study'?draft.source.roadmaps?.slice(0,4).map(r=><section key={r.source_key??r.title}><b>{r.title}</b>{r.modules.slice(0,4).map(m=><p key={m.source_key??m.title}>{m.title}: {m.topics.slice(0,8).map(t=>t.title).join(' · ')}</p>)}</section>):<section><b>{draft.source.semester?.title}</b><p>{draft.source.semester?.courses.slice(0,20).map(c=>`${c.code} · ${c.title}`).join(' · ')}</p></section>}</details>
+      {error&&<p role="alert">{error}</p>}
+      {!!skip.length&&<p>Repeated material skipped ? {skip.join(', ')}</p>}
+      {draft.source.kind==='schedule'?<><p>Dates create daily targets. Only explicit time ranges reserve calendar time in {local.state.workspace.timezone}. Estimates can be edited.</p><details><summary>Review daily targets</summary>{draft.source.schedule?.map((t,i)=><p key={i}>{t.date} {t.start_time&&`${t.start_time}?${t.end_time}`} ? {t.category} ? {t.title} {t.duration_min&&`? ${t.duration_min} min`}</p>)}</details></>:<details><summary>Mapping preview</summary>{draft.source.kind==='study'?draft.source.roadmaps?.map(r=><section key={r.source_key??r.title}><b>{r.title}</b>{r.modules.slice(0,4).map(m=><p key={m.source_key??m.title}>{m.title}: {m.topics.slice(0,8).map(t=>t.title).join(' · ')}</p>)}</section>):<section><b>{draft.source.semester?.title}</b><p>{draft.source.semester?.courses.slice(0,20).map(c=>`${c.code} · ${c.title}`).join(' · ')}</p></section>}</details>}
       <p>Recovery snapshot prepared ({Math.round(draft.recovery.length/1024)} KiB). Existing records, including mastery, will not be overwritten.</p>
       <a download={`lifeaxis-recovery-${draft.checksum.slice(0,12)}.json`} href={`data:application/json;charset=utf-8,${encodeURIComponent(draft.recovery)}`} onClick={()=>saved(true)}>Download recovery snapshot</a>
-      <Button loading={busy} disabled={!recoverySaved} onClick={async()=>{wait(true);try{await commitImport(local.repo,draft);setDraft(null);done('Import committed. Recovery snapshot downloaded before the write.');}catch(e){fail(message(e));}finally{wait(false);}}}>Import new records</Button>
+      <Button loading={busy} disabled={!recoverySaved||!Object.keys(draft.counts).length} onClick={async()=>{wait(true);try{await commitImport(local.repo,draft);setDraft(null);done('Import committed. Recovery snapshot downloaded before the write.');}catch(e){fail(message(e));}finally{wait(false);}}}>Import new records</Button>
     </div></Dialog>}
   </Card>;
 }

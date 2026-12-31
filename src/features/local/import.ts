@@ -7,26 +7,45 @@ import { batch,base } from './planning';
 import { columns,newId,now } from './service';
 import { Temporal } from '@js-temporal/polyfill';
 import { blankTask,deadline } from '../../domain/planner';
-import { instant,localDate } from '../../domain/time';
+import { instant } from '../../domain/time';
+import { events,reserves } from '../../domain/recurrence';
+import type { WritableFields } from '../../domain/entities';
+import type { LocalDate } from '../../domain/time';
 
-type Kind='roadmaps'|'study_modules'|'study_topics'|'semesters'|'courses'|'tasks'|'calendar_blocks';
+export function timedWork(state:State,title:string,id:UUID,start:string,end:string):WritableFields<'calendar_blocks'>{
+  if(Date.parse(start)>=Date.parse(end))throw Error('End time must follow start time.');
+  if(events(state,Date.parse(start),Date.parse(end)).some(e=>reserves(e.block)&&e.start<Date.parse(end)&&e.end>Date.parse(start)))throw Error(`Calendar conflict for ${title}. Choose another time.`);
+  return {title,task_id:id,start_at:instant.parse(start),end_at:instant.parse(end),all_day:false,start_date:null,end_date:null,kind:'flexible',status:'planned',timezone:state.workspace.timezone,domain_id:null,course_id:null,rule_id:null,occurrence_key:null,energy_demand:'normal',notes:null};
+}
+
+export function addWork(repo:LocalRepository,input:{title:string;date:LocalDate;start:string;minutes:number;category:string;notes:string;topic?:UUID}){
+  return repo.transact(s=>{
+    const zone=s.workspace.timezone,task=base(s,'tasks');
+    const start=input.start?deadline(input.date,input.start,zone).due_at:null;
+    const tags=[input.category,...(input.topic?[`topic:${input.topic}`]:[])];
+    const ops:Mutation[]=[{...task,action:'create',base_version:0,fields:{...blankTask(input.title),tags,status:'todo',due_date:input.date,description:input.notes||null,estimated_min:input.minutes}}];
+    if(start){
+      const end=Temporal.Instant.from(start).add({minutes:input.minutes}).toString();
+      ops.push({...base(s,'calendar_blocks'),action:'create',base_version:0,fields:timedWork(s,input.title,task.record_id,start,end)});
+    }
+    return batch(s,ops);
+  });
+}
+
+type Kind='roadmaps'|'study_modules'|'study_topics'|'semesters'|'courses'|'tasks';
 export type ImportDraft={source:Source;checksum:string;filename:string;recovery:string;revision:number;counts:Record<string,number>;duplicates:number;errors:string[]};
 const revision=(s:State)=>Object.values(s.revisions).reduce((n,x)=>n+x,0);
-function records(source:Source) {
-  const data:{kind:Kind;key:string;title:string;parent?:string;fields:Record<string,unknown>}[]=[];
+function records(source:Source,zone:string) {
+  const data:{kind:Kind;key:string;title:string;parent?:string;timed?:{start:string;end:string};fields:Record<string,unknown>}[]=[];
   if(source.kind==='schedule') for(const [index,item] of (source.schedule??[]).entries()) {
     const key=item.source_key??`schedule/${item.date}/${index}/${item.title}`;
-    const taskFields={...blankTask(item.title),description:item.description??null,status:'todo' as const,estimated_min:item.duration_min??null,
-      due_date:localDate.parse(item.date),tags:item.category?[item.category.toLowerCase()]:[]};
-    data.push({kind:'tasks',key,title:item.title,fields:taskFields as unknown as Record<string,unknown>});
-    if(item.start_time&&item.end_time) {
-      const zone='Asia/Kolkata';
-      const start=Temporal.PlainDate.from(item.date).toPlainDateTime(item.start_time).toZonedDateTime(zone,{disambiguation:'reject'}).toInstant().toString();
-      const end=Temporal.PlainDate.from(item.date).toPlainDateTime(item.end_time).toZonedDateTime(zone,{disambiguation:'reject'}).toInstant().toString();
-      data.push({kind:'calendar_blocks',key:`${key}/calendar`,title:item.title,fields:{title:item.title,kind:'flexible',status:'planned',start_at:instant.parse(start),end_at:instant.parse(end),all_day:false,start_date:null,end_date:null,
-        timezone:zone,domain_id:null,task_id:'',course_id:null,rule_id:null,occurrence_key:null,energy_demand:'normal',notes:item.description??null}});
-    } else data.push({kind:'calendar_blocks',key:`${key}/calendar`,title:item.title,fields:{title:item.title,kind:'flexible',status:'planned',start_at:null,end_at:null,all_day:true,
-      start_date:localDate.parse(item.date),end_date:localDate.parse(Temporal.PlainDate.from(item.date).add({days:1}).toString()),timezone:'Asia/Kolkata',domain_id:null,task_id:'',course_id:null,rule_id:null,occurrence_key:null,energy_demand:'normal',notes:item.description??null}});
+    const start=item.start_time?deadline(item.date,item.start_time,zone).due_at:null;
+    const end=item.end_time?deadline(item.date,item.end_time,zone).due_at:null;
+    const midnight=Temporal.PlainDate.from(item.date).toZonedDateTime(zone).toInstant();
+    data.push({kind:'tasks',key,title:item.title,timed:start&&end?{start,end}:undefined,
+      fields:{...blankTask(item.title),description:item.description??null,status:'todo',
+        estimated_min:item.duration_min??(start&&end?(Date.parse(end)-Date.parse(start))/60000:null),
+        earliest_at:instant.parse(midnight.toString()),due_date:item.date,tags:item.category?[item.category.toLowerCase()]:[]}});
   }
   if(source.kind==='study') for(const [ri,r] of (source.roadmaps??[]).entries()) {
     const rk=r.source_key??`roadmap/${ri}/${r.title}`;
@@ -57,31 +76,31 @@ function existingMap(state:State) {
   const map=new Map<string,UUID>();
   const lists:{kind:Kind;rows:readonly {id:UUID;source_key?:string|null;academic_year?:string;term?:string;title:string;code?:string}[]}[]=[
     {kind:'roadmaps',rows:state.records.roadmaps},{kind:'study_modules',rows:state.records.study_modules},{kind:'study_topics',rows:state.records.study_topics},
-    {kind:'semesters',rows:state.records.semesters},{kind:'courses',rows:state.records.courses},{kind:'tasks',rows:state.records.tasks},{kind:'calendar_blocks',rows:state.records.calendar_blocks},
+    {kind:'semesters',rows:state.records.semesters},{kind:'courses',rows:state.records.courses},{kind:'tasks',rows:state.records.tasks},
   ];
   for(const list of lists) for(const r of list.rows) if(!('deleted_at' in r)||!r.deleted_at) {
     const source=r.source_key??(list.kind==='semesters'?`semester/${r.academic_year}/${r.term}/${r.title}`:list.kind==='courses'?`course/${r.code}`:null);
     if(source)map.set(keyOf(list.kind,source),r.id);
   }
-  for(const k of state.records.import_keys) if(k.source_kind==='study_source'||k.source_kind==='planner_source') map.set(keyOf(k.entity_type as Kind,k.external_key),k.entity_id);
+  for(const k of state.records.import_keys) if(k.source_kind==='study_source') map.set(keyOf(k.entity_type as Kind,k.external_key),k.entity_id);
   return map;
 }
 export async function previewImport(repo:LocalRepository,filename:string,checksum:string,source:Source):Promise<ImportDraft> {
   source=sourceSchema.parse(source);
   const state=await repo.snapshot();
   const backup=await exportBackup({workspace:state.workspace,records:state.records},newId(),now());
-  const values=records(source),known=existingMap(state),counts:Record<string,number>={};let duplicates=0;
+  const values=records(source,state.workspace.timezone),known=existingMap(state),counts:Record<string,number>={};let duplicates=0;
   for(const row of values) {
     const key=keyOf(row.kind,row.key);
     if(known.has(key))duplicates++;
-    else {known.set(key,newId());counts[row.kind]=(counts[row.kind]??0)+1;}
+    else {if(row.timed)counts.calendar_blocks=(counts.calendar_blocks??0)+1;known.set(key,newId());counts[row.kind]=(counts[row.kind]??0)+1;}
   }
   return {source,checksum,filename,recovery:backup,revision:revision(state),counts,duplicates,errors:[],};
 }
 export async function commitImport(repo:LocalRepository,draft:ImportDraft) {
   return repo.transact(s=>{
     if(revision(s)!==draft.revision)throw Error('Workspace changed after preview. Reload and review the import again.');
-    const source=sourceSchema.parse(draft.source),values=records(source),known=existingMap(s);
+    const source=sourceSchema.parse(draft.source),values=records(source,s.workspace.timezone),known=existingMap(s);
     const runId=newId(),mapping=new Map<string,UUID>(),ops:Mutation[]=[];
     for(const row of values) {
       const key=keyOf(row.kind,row.key);const old=mapping.get(key)??known.get(key);
@@ -96,18 +115,8 @@ export async function commitImport(repo:LocalRepository,draft:ImportDraft) {
       const info=base(s,row.kind);
       ops.push({...info,record_id:recordId,action:'create',base_version:0,fields} as Mutation);
       const importKey=base(s,'import_keys');
-      ops.push({...importKey,action:'create',base_version:0,fields:{source_kind:source.kind==='schedule'?'planner_source':'study_source',external_key:row.key,entity_type:row.kind,entity_id:recordId,import_run_id:runId}} as Mutation);
-    }
-    if(source.kind==='schedule') {
-      for(const item of source.schedule??[]) {
-        const taskKey=item.source_key??`schedule/${item.date}/${(source.schedule??[]).indexOf(item)}/${item.title}`;
-        const taskId=mapping.get(keyOf('tasks',taskKey));
-        const blockId=mapping.get(keyOf('calendar_blocks',`${taskKey}/calendar`));
-        if(taskId&&blockId) {
-          const block=ops.find(op=>op.entity_type==='calendar_blocks'&&op.record_id===blockId);
-          if(block) block.fields={...block.fields,task_id:taskId};
-        }
-      }
+      ops.push({...importKey,action:'create',base_version:0,fields:{source_kind:'study_source',external_key:row.key,entity_type:row.kind,entity_id:recordId,import_run_id:runId}} as Mutation);
+      if(row.timed) ops.push({...base(s,'calendar_blocks'),action:'create',base_version:0,fields:timedWork(s,row.title,recordId,row.timed.start,row.timed.end)});
     }
     const topicMap=new Map<string,UUID>();
     for(const r of values.filter(x=>x.kind==='study_topics'))topicMap.set(r.key,mapping.get(keyOf('study_topics',r.key))!);
@@ -127,7 +136,7 @@ export async function commitImport(repo:LocalRepository,draft:ImportDraft) {
       }
     }
     const run=columns(s.workspace.id);
-    ops.push({...base(s,'import_runs'),record_id:runId,action:'create',base_version:0,fields:{source_kind:source.kind==='schedule'?'planner_source':'study_source',source_checksum:draft.checksum,
+    ops.push({...base(s,'import_runs'),record_id:runId,action:'create',base_version:0,fields:{source_kind:'study_source',source_checksum:draft.checksum,
       started_at:run.created_at,completed_at:now(),status:'committed',summary:Object.fromEntries(Object.entries(draft.counts).map(([k,v])=>[k,v]))}} as Mutation);
     if(!ops.length)throw Error('Nothing to import.');
     return batch(s,ops);
