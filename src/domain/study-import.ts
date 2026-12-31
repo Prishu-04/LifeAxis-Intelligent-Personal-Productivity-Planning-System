@@ -8,8 +8,14 @@ const topic=z.strictObject({source_key:z.string().min(1).max(300).optional(),tit
 const moduleSchema=z.strictObject({source_key:z.string().min(1).max(300).optional(),title:text,description:z.string().max(5000).optional(),start_date:localDate.optional(),end_date:localDate.optional(),topics:z.array(topic).max(10000)});
 const roadmap=z.strictObject({source_key:z.string().min(1).max(300).optional(),title:text,domain_slug:z.string().min(1).max(100).optional(),description:z.string().max(5000).optional(),start_date:localDate.optional(),end_date:localDate.optional(),modules:z.array(moduleSchema).max(1000)});
 const course=z.strictObject({source_key:z.string().min(1).max(300).optional(),code:text,title:text,instructor:z.string().max(200).optional(),room:z.string().max(200).optional(),credits:z.number().nonnegative().optional()});
-export const sourceSchema=z.strictObject({version:z.literal(1),kind:z.enum(['study','university']),roadmaps:z.array(roadmap).max(200).optional(),semester:z.object({title:text,academic_year:text,term:text,start_date:localDate,end_date:localDate,courses:z.array(course).max(500)}).strict().optional()})
-  .refine(s=>s.kind==='study'?!!s.roadmaps?.length:!!s.semester,'Source has no matching records.');
+const scheduleItem=z.strictObject({source_key:z.string().min(1).max(300).optional(),title,description:z.string().max(5000).optional(),date:localDate,
+  start_time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),end_time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  duration_min:z.number().int().positive().max(1440).optional(),category:z.string().trim().min(1).max(100).optional()})
+  .refine(item=>!!item.start_time===!!item.end_time,'Provide both start and end time, or neither.')
+  .refine(item=>!item.start_time||item.start_time<item.end_time!,'End time must follow start time.');
+export const sourceSchema=z.strictObject({version:z.literal(1),kind:z.enum(['study','university','schedule']),roadmaps:z.array(roadmap).max(200).optional(),
+  schedule:z.array(scheduleItem).max(10000).optional(),semester:z.object({title:text,academic_year:text,term:text,start_date:localDate,end_date:localDate,courses:z.array(course).max(500)}).strict().optional()})
+  .refine(s=>s.kind==='study'?!!s.roadmaps?.length:s.kind==='university'?!!s.semester:!!s.schedule?.length,'Source has no matching records.');
 export type Source=z.infer<typeof sourceSchema>;
 export type SourceRoadmap=z.infer<typeof roadmap>;
 
@@ -19,7 +25,7 @@ function cleanHTML(html:string) {
     .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,' ')
     .replace(/javascript\s*:/gi,'');
 }
-function entities(s:string) {return s.replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/&#(\d+);/g,(_,n:string)=>String.fromCodePoint(Math.min(0x10ffff,Number(n))));}
+function entities(s:string) {return s.replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/&#x([\da-f]+);/gi,(_,n:string)=>String.fromCodePoint(Math.min(0x10ffff,parseInt(n,16)))).replace(/&#(\d+);/g,(_,n:string)=>String.fromCodePoint(Math.min(0x10ffff,Number(n))));}
 function plain(s:string) {return entities(s.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim());}
 function attr(tag:string,name:string) {return tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,'i'))?.slice(1).find(Boolean);}
 
@@ -53,6 +59,13 @@ export function parseStudySource(filename:string,content:string):Source {
   }
   if(ext==='csv') {
     const rows=parseCSV(content);
+    if(rows.some(row=>row.date||row.due_date)&&rows.some(row=>row.title||row.task)) {
+      const schedule=rows.filter(row=>row.title||row.task).map((row,index)=>({source_key:row.source_key||`csv/${row.__row||index+2}`,
+        title:row.title||row.task||'',date:row.date||row.due_date||'',...(row.description?{description:row.description}:{}),
+        ...(row.start_time||row.start?{start_time:row.start_time||row.start}:{}),...(row.end_time||row.end?{end_time:row.end_time||row.end}:{}),
+        ...(row.duration_min?{duration_min:Number(row.duration_min)}:{}),...(row.category||row.domain?{category:row.category||row.domain}:{})}));
+      return sourceSchema.parse({version:1,kind:'schedule',schedule});
+    }
     if(rows.some(row=>row.course_code||row.course_title)) {
       const first=rows[0]!;
       const semester={title:first.semester_title||'Imported semester',academic_year:first.academic_year||'Imported',term:first.term||'Imported term',
@@ -82,6 +95,32 @@ export function parseStudySource(filename:string,content:string):Source {
   }
   if(ext!=='html'&&ext!=='htm')throw Error('Choose a JSON, CSV or HTML source.');
   const safe=cleanHTML(content);
+  const table=safe.match(/<table\b[^>]*>([\s\S]*?)<\/table\s*>/i)?.[1];
+  if(table&&/<tr\b[^>]*\bid\s*=\s*["']?r\d{4}-\d{2}-\d{2}/i.test(table)) {
+    const header=[...table.matchAll(/<thead\b[^>]*>([\s\S]*?)<\/thead\s*>/gi)][0]?.[1]??'';
+    const categories=[...header.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th\s*>/gi)].map((match,index)=>index?plain(match[1]!):'Date');
+    const budget=(category:string)=>/gate/i.test(category)?120:/ai\s*\/\s*ml/i.test(category)?90:/system\s*design/i.test(category)?90:/dsa/i.test(category)?90:/full\s*stack|cloud/i.test(category)?60:undefined;
+    const schedule:unknown[]=[];
+    for(const row of table.matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr\s*>/gi)) {
+      const date=attr(row[1]!, 'id')?.match(/r(\d{4}-\d{2}-\d{2})/)?.[1];
+      if(!date)continue;
+      const cells=[...row[2]!.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)];
+      for(const [column,cell] of cells.entries()) {
+        const category=categories[column+1]??`Track ${column+1}`;
+        const details=[...cell[1]!.matchAll(/<details\b[^>]*>([\s\S]*?)<\/details\s*>/gi)].flatMap(detail=>[...detail[1]!.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p\s*>/gi)].map(p=>plain(p[1]!))).filter(Boolean);
+        const labels=[...cell[1]!.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label\s*>/gi)];
+        for(const [index,label] of labels.entries()) {
+          if(!/<input\b[^>]*type\s*=\s*["']?checkbox/i.test(label[2]!))continue;
+          const title=plain(label[2]!.match(/<b\b[^>]*>([\s\S]*?)<\/b\s*>/i)?.[1]??label[2]!);
+          if(!title)continue;
+          const checkboxId=attr(label[2]!, 'id')||attr(label[2]!.match(/<input\b([^>]*)>/i)?.[1]??'', 'id')||String(index);
+          schedule.push({source_key:`html/${date}/${column}/${checkboxId}`,title,date,category,
+            ...(details.length?{description:details.slice(0,80).join('\n').slice(0,5000)}:{}),...(budget(category)?{duration_min:budget(category)}:{})});
+        }
+      }
+    }
+    if(schedule.length)return sourceSchema.parse({version:1,kind:'schedule',schedule});
+  }
   const sections=[...safe.matchAll(/<section\b([^>]*)>([\s\S]*?)<\/section\s*>/gi)];
   const roadmaps:unknown[]=[];
   for(const section of sections) {
