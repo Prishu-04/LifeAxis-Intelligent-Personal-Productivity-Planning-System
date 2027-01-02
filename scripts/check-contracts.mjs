@@ -15,5 +15,5 @@ const routes = readdirSync('src/app/api/v1', { recursive: true })
   .map(path => path.replaceAll('\\', '/')).filter(path => path.endsWith('route.ts'));
 assert.deepEqual(routes.sort(), ['[...sync]/route.ts','health/route.ts']);
 assert.match(readFileSync('src/app/api/v1/health/route.ts', 'utf8'), /export function GET\(/);
-assert.deepEqual(readdirSync('supabase/migrations').filter(name => name.endsWith('.sql')), ['202701020001_sync.sql']);
+assert.deepEqual(readdirSync('supabase/migrations').filter(name => name.endsWith('.sql')).sort(), ['202701020001_sync.sql','202701020002_connect.sql']);
 console.log(`Verified ${Object.keys(enums).length} enums, health and sync routes and migration inventory`);

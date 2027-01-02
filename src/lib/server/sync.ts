@@ -23,14 +23,18 @@ async function authorize(tx:Tx,id:UUID,lock=false){
   return Number(row.seq);
 }
 const stored=z.object({record_id:uuid,entity_type:syncType,payload:z.record(z.string(),z.unknown()),seq:z.coerce.number().int()});
-export function cloudStore(sql:postgres.Sql,actor:UUID){
-  function scoped<T>(work:(tx:Tx)=>Promise<T>){
+export function ownerTransaction(sql:postgres.Sql,actor:UUID){
+  return function scoped<T>(work:(tx:Tx)=>Promise<T>){
     return sql.begin(async tx=>{
       await tx`set local role lifeaxis_sync`;
+      await tx`set local statement_timeout='5s'`;
       await tx`select set_config('request.jwt.claim.sub',${actor},true),set_config('request.jwt.claims',${JSON.stringify({sub:actor})},true)`;
       return work(tx);
     });
   }
+}
+export function cloudStore(sql:postgres.Sql,actor:UUID){
+  const scoped=ownerTransaction(sql,actor);
   return {
     list:()=>scoped(async tx=>(await tx`select id from lifeaxis.workspaces where seq>0 order by id`).map(r=>uuid.parse(r.id))),
     enroll:(id:UUID)=>scoped(async tx=>{

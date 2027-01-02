@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { uuid } from '../../../../domain/ids';
 import { enrollment,pushPage,sessionSchema } from '../../../../domain/sync';
 import { cloudStore,SyncError } from '../../../../lib/server/sync';
+import {connector} from '../../../../lib/server/connect';
+import {signedDelivery} from '../../../../lib/server/connect-vault';
 
 export const dynamic='force-dynamic';
 let pool:postgres.Sql|undefined;
@@ -17,12 +19,16 @@ function throttle(key:string,max:number){
   if(!slot||slot.until<now)attempts.set(key,{until:now+60000,count:1});
   else if(++slot.count>max)throw new SyncError(429,'RATE_LIMIT');
 }
-async function body(req:NextRequest,max=4096){
+async function raw(req:NextRequest,max=4096){
   if(!req.body||req.headers.get('content-type')?.split(';')[0]!=='application/json')throw new SyncError(400,'INVALID_REQUEST');
   const reader=req.body.getReader(),chunks:Uint8Array[]=[];let size=0;
   for(;;){const chunk=await reader.read();if(chunk.done)break;
     size+=chunk.value.length;if(size>max){await reader.cancel();throw new SyncError(413,'REQUEST_LIMIT');}chunks.push(chunk.value);}
-  try{return JSON.parse(Buffer.concat(chunks).toString()) as unknown;}catch{throw new SyncError(400,'INVALID_REQUEST');}
+  return Buffer.concat(chunks).toString();
+}
+async function body(req:NextRequest,max=4096){
+  const value=await raw(req,max);
+  try{return JSON.parse(value) as unknown;}catch{throw new SyncError(400,'INVALID_REQUEST');}
 }
 const login=z.strictObject({email:z.email().max(254)});
 const access='lifeaxis-access',refresh='lifeaxis-refresh';
@@ -41,7 +47,22 @@ async function handle(req:NextRequest){
     if(!active||!url||!key||!db||!origin)return reply('SYNC_DISABLED',503);
     const secure=origin.startsWith('https://');
     if((!secure&&!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))||(!url.startsWith('https://')&&!url.startsWith('http://127.0.0.1:'))||!key.startsWith('sb_publishable_'))return reply('SYNC_DISABLED',503);
-    if(req.headers.get('x-lifeaxis')!=='1'||(post&&req.headers.get('origin')!==origin)||req.headers.get('sec-fetch-site')==='cross-site')return reply('ORIGIN_DENIED',403);
+    const callback=!post&&/^connect\/callback\/([a-z0-9-]+)$/.exec(path);
+    const webhook=post&&path==='connect/hooks/fixture';
+    if(!callback&&!webhook&&(req.headers.get('x-lifeaxis')!=='1'||(post&&req.headers.get('origin')!==origin)||req.headers.get('sec-fetch-site')==='cross-site'))return reply('ORIGIN_DENIED',403);
+    function database(value:string){
+      const connection=new URL(value);
+      if(!/^lifeaxis_app(?:\.[a-z0-9]+)?$/.test(connection.username))throw new SyncError(503,'SYNC_DISABLED');
+      return pool??=postgres(value,{max:3,prepare:false,idle_timeout:15,connect_timeout:6,ssl:['localhost','127.0.0.1'].includes(connection.hostname)?false:'verify-full',onnotice:()=>{}});
+    }
+    if(webhook){
+      const secret=process.env.CONNECT_WEBHOOK_SECRET;
+      if(!secret||secret.length<32||secret===process.env.TOKEN_ENCRYPTION_KEY||secret===process.env.TOKEN_ENCRYPTION_PREVIOUS_KEY)return reply('CONNECT_DISABLED',503);
+      const event=signedDelivery(await raw(req),req.headers.get('x-connect-signature')??'',secret);
+      if(!event)return reply('INVALID_SIGNATURE',403);
+      throttle('hook:'+event.connection,60);
+      return reply(await connector(database(db),event.actor,origin).notify(event.workspace,event.connection,event.delivery));
+    }
     const options={httpOnly:true,secure,sameSite:'strict' as const,path:'/api/v1'};
     const provider=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}}).auth;
     const token=req.cookies.get(access)?.value;
@@ -65,7 +86,7 @@ async function handle(req:NextRequest){
         await provider.refreshSession({refresh_token:req.cookies.get(refresh)?.value??''});
       if(error||!data.session)return reply('REAUTHENTICATE',401);
       const response=reply({authenticated:true});
-      response.cookies.set(access,data.session.access_token,{...options,maxAge:data.session.expires_in});
+      response.cookies.set(access,data.session.access_token,{...options,sameSite:process.env.APP_INTEGRATIONS_ENABLED==='true'?'lax':'strict',maxAge:data.session.expires_in});
       response.cookies.set(refresh,data.session.refresh_token,{...options,maxAge:604800});return response;
     }
     if(!token)return reply('REAUTHENTICATE',401);
@@ -73,12 +94,21 @@ async function handle(req:NextRequest){
     if(error||!data.user?.email_confirmed_at)return reply('REAUTHENTICATE',401);
     const actor=uuid.parse(data.user.id);
     throttle(actor,300);
-    const connection=new URL(db);
-    if(!/^lifeaxis_app(?:\.[a-z0-9]+)?$/.test(connection.username))return reply('SYNC_DISABLED',503);
-    pool??=postgres(db,{max:3,prepare:false,idle_timeout:15,connect_timeout:6,ssl:['localhost','127.0.0.1'].includes(connection.hostname)?false:'verify-full',onnotice:()=>{}});
-    const store=cloudStore(pool,actor);
+    const client=database(db);
+    if(callback){
+      let result='denied';
+      try{await connector(client,actor,origin).finish(callback[1]!,token,req.nextUrl.searchParams);result='authorized';}catch{/* No provider text or codes in redirects. */}
+      return NextResponse.redirect(`${origin}/settings?connect=${result}#connect`,{status:303,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}});
+    }
+    const store=cloudStore(client,actor);
     if(!post&&path==='session')return reply(sessionSchema.parse({user_id:actor,email:data.user.email,workspace_ids:await store.list()}));
     if(req.headers.get('x-lifeaxis-account')!==actor)return reply('ACCOUNT_CHANGED',403);
+    const external=/^workspaces\/([^/]+)\/connections$/.exec(path);
+    if(external){
+      const workspace=uuid.parse(external[1]),service=connector(client,actor,origin);
+      if(post)throttle('connect:'+actor,30);
+      return reply(post?await service.command(workspace,token,await body(req)):await service.list(workspace));
+    }
     if(post&&path==='workspaces')return reply(await store.enroll(enrollment.parse(await body(req)).id));
     const match=/^workspaces\/([^/]+)\/sync\/(pull|push)$/.exec(path);
     if(!match)return reply('NOT_FOUND',404);

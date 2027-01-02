@@ -61,7 +61,7 @@ export function SyncPanel({local}:{local:Local}){
             <Differences local={rows.find(r=>r.row.id===c.record_id)?.row??{}} cloud={c.record}/></details>)}
           {[false,true].map(useCloud=><Button key={String(useCloud)} disabled={busy} onClick={()=>run(async()=>{await repo.receive(owner,meta.cursor,meta.conflicts,{useCloud,revision:revisionSum(state),order:meta.order});await sync();})}>{useCloud?'Use cloud versions':'Keep local versions'}</Button>)}</>:
         <Button disabled={busy} onClick={()=>run(sync)}>Sync now</Button>}
-      <Button disabled={busy} variant="secondary" onClick={()=>run(async()=>{await request('auth/logout',undefined,{});setSession(undefined);setPreview(undefined);setEmail('');})}>Sign out</Button></>}
+      <Button disabled={busy} variant="secondary" onClick={()=>run(async()=>{await request('auth/logout',undefined,{});window.dispatchEvent(new Event('lifeaxis-signout'));setSession(undefined);setPreview(undefined);setEmail('');})}>Sign out</Button></>}
     <p role="status">{busy?'Working…':notice}</p>
   </div>;
 }

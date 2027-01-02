@@ -6,6 +6,7 @@ import { groups, sectionFor, type Destination } from '@/features/preview/routes'
 import { activate, message } from '@/features/local/service';
 import type { Local } from '@/features/local/settings';
 import { Button, Sheet, Wordmark } from './ui';
+import {Connections} from '@/features/local/connections';
 
 const icons = {
   Today: House, Inbox, Tasks: SquareCheckBig, Calendar: CalendarDays, Focus: Timer, Goals: Target,
@@ -83,7 +84,9 @@ function LocalPicker({local}:Pick<Props,'local'>) {
 export function NavigationSheet({panel,close,...props}:Props & {panel:Exclude<NavPanel,'Keyboard shortcuts'|'Notifications'>;close:()=>void}) {
   const all = panel==='Navigation';
   return <Sheet title={panel} close={close}>
-    {panel==='Local workspaces'?<LocalPicker local={props.local}/>:<nav aria-label="Destinations" className="nav-group">
+    {panel==='Local workspaces'?<LocalPicker local={props.local}/>:panel==='Connect'?<div className="stack">
+      <Connections local={props.local}/><DestinationLink name="Settings" label="Settings and data recovery" close={close}/>
+    </div>:<nav aria-label="Destinations" className="nav-group">
       {all && <><DestinationLink name="Today" close={close}/><DestinationLink name="Inbox" close={close}/></>}
       {(panel==='Workspaces'||all) && <Switcher {...props}/>}
       {Object.entries(groups).map(([group,names])=>(all||panel===group) && <div key={group}>
@@ -93,8 +96,6 @@ export function NavigationSheet({panel,close,...props}:Props & {panel:Exclude<Na
         <DestinationLink name="Settings" close={close}/><Trigger name="Notifications" open={props.open}/><Trigger name="Keyboard shortcuts" open={props.open}/></>}
       {panel==='Insights' && <><DestinationLink name="Focus" label="Focus history" close={close}/>
         <DestinationLink name="Study" label="Study progress" close={close}/><DestinationLink name="Goals" label="Goal check-ins" close={close}/></>}
-      {panel==='Connect' && <><div className="notice">External integrations are unavailable. Manage optional workspace sync in Settings.</div>
-        <DestinationLink name="Settings" label="Settings and data recovery" close={close}/></>}
     </nav>}
   </Sheet>;
 }
