@@ -13,7 +13,7 @@ import { ChevronLeft,ChevronRight,LockKeyhole,Plus,SlidersHorizontal } from 'luc
 import { z } from 'zod';
 import { WorkspaceContext } from '../../components/shell';
 import { Button,Card,Field,IconButton,PageHeader } from '../../components/ui';
-import { calendarStamp,localInput } from '../../domain/calendar';
+import { calendarStamp,localInput,resolveTime } from '../../domain/calendar';
 import type { Task } from '../../domain/entities';
 import { enums } from '../../domain/enums';
 import type { UUID } from '../../domain/ids';
@@ -45,7 +45,7 @@ export function Calendar({date}:{date?:string}) {
   const {date:anchor,view,domain,kind}=prefs;
   const [panel,toggle]=useState(''),[draft,open]=useState<Draft>(),[notice,notify]=useState('');
   const [range,update]=useState(()=>({start:midnight(anchor,zone),end:midnight(localDay(anchor,7),zone)}));
-  const swipe=useRef<number|null>(null),stamp=useRef<number|null>(null);
+  const swipe=useRef<{x:number;y:number}|null>(null),stamp=useRef<number|null>(null);
   useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(prefs));}catch{/* Session only */}},[key,prefs]);
   function go(value:string){
     const parsed=localDate.safeParse(value);
@@ -72,6 +72,14 @@ export function Calendar({date}:{date?:string}) {
     try {
       if(!item?.row||!editable(item)||item.series||!ev.start||!ev.end||ev.allDay!==item.block.all_day) throw Error('Choose an unlocked event and keep the same date type.');
       const start=ev.start.getTime(),end=resize?ev.end.getTime():start+item.end-item.start;
+      if(!ev.allDay){
+        resolveTime(localInput(start,zone),zone);
+        if(resize)resolveTime(localInput(end,zone),zone);
+        if('delta' in arg){
+          const intended=Temporal.Instant.fromEpochMilliseconds(item.start).toZonedDateTimeISO(zone).toPlainDateTime().add({days:arg.delta.days,milliseconds:arg.delta.milliseconds});
+          if(resolveTime(intended.toString(),zone)!==start)throw Error('Time changed at a daylight saving boundary. Use the event form.');
+        }
+      }
       const fields=ev.allDay?{start_date:localDate.parse(ev.startStr.slice(0,10)),end_date:localDate.parse(ev.endStr.slice(0,10))}:{start_at:iso(start),end_at:iso(end)};
       const row=item.row;
       const result=await repo.editCalendar(stamp.current??calendarStamp(state),s=>batch(s,[{...base(s,'calendar_blocks',row),action:'update',fields}]));
@@ -95,11 +103,24 @@ export function Calendar({date}:{date?:string}) {
       <div className="cal-toolbar"><div className="cal-nav"><IconButton label="Previous period" onClick={()=>step(-1)}><ChevronLeft/></IconButton><strong>{label}</strong><IconButton label="Next period" onClick={()=>step(1)}><ChevronRight/></IconButton>
         <Button variant="ghost" onClick={()=>go(today)}>Today</Button><input aria-label="Calendar date" type="date" value={anchor} onChange={e=>go(e.target.value)}/></div>
         <div className="cal-views">{views.options.map((v,i)=><button className={`fc-${v}-button`} key={v} aria-pressed={view===v} onClick={()=>set({...prefs,view:v})}>{names[i]}</button>)}</div></div>
-      <div className="cal-scroll" onTouchStart={e=>{swipe.current=view!=='timeGridWeek'&&!(e.target as Element).closest('.fc-event')?e.touches[0]?.clientX??null:null;}} onTouchEnd={e=>{if(swipe.current!==null){const dx=e.changedTouches[0]!.clientX-swipe.current;if(Math.abs(dx)>90)step(dx<0?1:-1);}swipe.current=null;}}>
+      <div className="cal-scroll" role="region" aria-label="Calendar view" tabIndex={view==='timeGridWeek'?0:undefined} onScroll={e=>e.currentTarget.style.setProperty('--axis-offset',`${e.currentTarget.scrollLeft}px`)} onTouchStart={e=>{
+        const touch=e.touches[0];
+        swipe.current=touch&&e.touches.length===1&&view!=='timeGridWeek'&&!(e.target instanceof Element&&e.target.closest('.fc-event'))?{x:touch.clientX,y:touch.clientY}:null;
+      }} onTouchEnd={e=>{
+        const touch=e.changedTouches[0];
+        if(swipe.current&&touch){const dx=touch.clientX-swipe.current.x;if(Math.abs(dx)>Math.max(90,Math.abs(touch.clientY-swipe.current.y)*2))step(dx<0?1:-1);}
+        swipe.current=null;
+      }}>
       {view==='agenda'?<div className="cal-agenda"><h2>Next 7 days</h2>{!visible.length&&<p>No events in this period.</p>}{visible.map(e=><button key={e.key} onClick={()=>open(fromEvent(e,zone))}><b>{e.block.title}</b><span>{describe(e.block,zone)}</span><small>{e.block.kind} · Local {editable(e)?'':'· Locked'}</small></button>)}</div>:
       <FullCalendar key={`${anchor}-${view}`} initialDate={anchor} plugins={[dayGridPlugin,timeGridPlugin,multiMonthPlugin,interactionPlugin,luxonPlugin]} initialView={view} timeZone={zone} locale={locale}
         firstDay={workspace.week_start%7} headerToolbar={false} nowIndicator stickyHeaderDates height="clamp(440px, 65vh, 900px)" scrollTime={settings.daily_start} dayMaxEvents={3}
-        selectable selectMirror editable droppable snapDuration="00:15:00" eventLongPressDelay={350} events={input}
+        businessHours={{daysOfWeek:[0,1,2,3,4,5,6],startTime:settings.daily_start,endTime:settings.daily_end}}
+        selectable selectMirror editable droppable slotDuration="00:15:00" slotLabelInterval="01:00:00" snapDuration="00:15:00" eventLongPressDelay={350} events={input}
+        viewDidMount={({el})=>{
+          for(const region of el.querySelectorAll<HTMLElement>('.fc-scroller-liquid-absolute,.fc-multimonth')){
+            region.tabIndex=0;region.setAttribute('role','region');region.setAttribute('aria-label','Calendar dates and times');
+          }
+        }}
         datesSet={a=>update({start:a.start.getTime(),end:a.end.getTime()})}
         select={a=>open({title:'',start:a.allDay?a.startStr:localInput(a.start.getTime(),zone),end:a.allDay?a.endStr:localInput(a.end.getTime(),zone),allDay:a.allDay})}
         drop={a=>{const t=tasks.find(t=>t.id===a.draggedEl.dataset.task);if(t)schedule(t,a.allDay?`${a.dateStr}T${settings.daily_start}`:localInput(a.date.getTime(),zone));}}

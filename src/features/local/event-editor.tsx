@@ -40,7 +40,9 @@ export function EventEditor({local,initial,close,saved}:{local:Local;initial:Dra
   const [rule,repeat]=useState(series?.rule??'');
   const [busy,wait]=useState(false),[error,fail]=useState('');
   const zone=whole&&series?series.timezone:state.workspace.timezone;
-  const locked=old&&(old.kind!=='flexible'||old.status!=='planned');
+  const [confirmed,confirmEdit]=useState(false);
+  const commitment=old?.status==='planned'&&(old.kind==='fixed'||old.kind==='protected');
+  const locked=old&&(old.kind==='actual'||old.status!=='planned'||(commitment&&!confirmed));
   let minutes=0;
   try {minutes=duration(draft,zone);} catch { /* Incomplete input */ }
   function changeScope(all:boolean){
@@ -80,13 +82,13 @@ export function EventEditor({local,initial,close,saved}:{local:Local;initial:Dra
   }
   async function save(remove=false){
     wait(true);fail('');
-    try {const result=await repo.editCalendar(stamp,s=>build(s,remove));saved(result.operation_id);}
+    try {const result=await repo.editCalendar(stamp,s=>build(s,remove),confirmed?series?.id??event?.row?.id:undefined);saved(result.operation_id);}
     catch(e){fail(message(e));wait(false);}
   }
   return <Dialog title={series?'Edit recurring event':event?'Move or resize event':'Edit calendar event'} close={()=>!busy&&close()}>
     <form className="stack" onSubmit={e=>{e.preventDefault();if(!locked)void save();}}>
       {draft.warning&&<p role="status">{draft.warning}</p>}
-      {locked&&<p role="status">Locked · {kind} event. Move and resize are unavailable.</p>}
+      {commitment?<label><input type="checkbox" checked={confirmed} onChange={e=>confirmEdit(e.target.checked)}/> Allow a direct edit to this {kind} commitment</label>:locked&&<p role="status">Locked · {kind} event. Move and resize are unavailable.</p>}
       <fieldset className="stack min-w-0" disabled={locked||busy}>
         {series&&<Field label="Apply edit to" kind="select" value={whole?'series':'one'} onChange={e=>changeScope(e.target.value==='series')}><option value="one">This occurrence</option><option value="series">Entire series</option></Field>}
         <Field label="Event title" required maxLength={200} value={draft.title} onChange={e=>set({...draft,title:e.target.value})}/>

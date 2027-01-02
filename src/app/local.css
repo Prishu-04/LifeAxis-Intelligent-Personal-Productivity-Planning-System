@@ -41,6 +41,7 @@ details { border-top: 1px solid var(--line); padding-top: 4px; }
 .items { min-width: 0; }
 .bottom-nav .unavailable { display: none; }
 .undo-bar { position: fixed; bottom: calc(80px + env(safe-area-inset-bottom)); right: 16px; display: flex; align-items: center; gap: 10px; background: var(--color-raised); padding: 4px 8px 4px 16px; border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 6px 24px #0002; }
+.undo-bar { z-index:50; }
 .undo-bar button { color: var(--color-primary); }
 .calendar-card { overflow: hidden; }
 .planner,.cal-scroll { min-width:0; }
@@ -56,12 +57,15 @@ details { border-top: 1px solid var(--line); padding-top: 4px; }
 .cal-views button:hover { text-decoration:underline; }
 .cal-scroll { overflow-x:auto; }
 .cal-scroll:has(.fc-timeGridWeek-view) .fc { min-width:760px; }
+.cal-scroll .fc-timeGridWeek-view :is(.fc-timegrid-slot-label,.fc-timegrid-axis) { position:relative; transform:translateX(var(--axis-offset,0)); background:var(--color-surface); z-index:6; }
 .cal-event { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; line-height:1.4; }
+.cal-event b { color:inherit; }
 .cal-event svg { display:inline; width:12px; height:12px; margin-right:3px; }
 .fc-timegrid-event .cal-event { white-space:normal; }
 .fc-timegrid-event .cal-event span { display:block; }
 .fc .fc-event-mirror { box-shadow:0 5px 20px #10162d55; opacity:.92; }
-.fc-event-mirror .cal-event strong { display:block; }
+.fc-event-mirror .cal-event strong { display:block; font-size:11px; }
+.fc-event-mirror .cal-event span { display:none; }
 .cal-agenda button { padding:14px 8px; display:grid; text-align:left; width:100%; border-bottom:1px solid var(--line); }
 .cal-agenda button:hover,.task-tray button { background:var(--color-raised); }
 .cal-capture { align-items:end; }
@@ -84,7 +88,7 @@ details { border-top: 1px solid var(--line); padding-top: 4px; }
 .fc .fc-button:hover,.fc .fc-button:focus { background: var(--color-primary); color: var(--color-primary-text); box-shadow: none; }
 .fc .fc-button-primary:not(:disabled).fc-button-active { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-primary-text); }
 .fc .fc-col-header-cell-cushion,.fc .fc-daygrid-day-number { color: var(--color-text); padding: 8px; }
-.fc .fc-timegrid-slot { height: 2.4em; }
+.fc .fc-timegrid-slot { height: 24px; }
 .fc .fc-event { padding: 2px 4px; border-radius: 5px; cursor: pointer; }
 .fc .fc-event.has-conflict,.fc .has-conflict .fc-event-main { outline: 2px solid var(--color-danger); outline-offset: 1px; }
 .calendar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 14px; color: var(--color-muted); }

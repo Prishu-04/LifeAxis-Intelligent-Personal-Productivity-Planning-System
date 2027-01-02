@@ -8,7 +8,7 @@ import { columns,newId,now } from './service';
 import { Temporal } from '@js-temporal/polyfill';
 import { blankTask,deadline } from '../../domain/planner';
 import { instant } from '../../domain/time';
-import { dayOf,events } from '../../domain/recurrence';
+import { dayOf,events,reserves } from '../../domain/recurrence';
 import { windows } from '../../domain/schedule';
 import type { WritableFields } from '../../domain/entities';
 import type { LocalDate } from '../../domain/time';
@@ -16,7 +16,7 @@ import type { LocalDate } from '../../domain/time';
 export function timedWork(state:State,title:string,id:UUID,start:string,end:string):WritableFields<'calendar_blocks'>{
   if(Date.parse(start)>=Date.parse(end))throw Error('End time must follow start time.');
   const zone=state.workspace.timezone;
-  if(events(state,Date.parse(start),Date.parse(end)).length)throw Error(`Calendar conflict for ${title}. Choose another time.`);
+  if(events(state,Date.parse(start),Date.parse(end)).some(e=>reserves(e.block)))throw Error(`Calendar conflict for ${title}. Choose another time.`);
   for(let day=dayOf(Date.parse(start),zone);day.toZonedDateTime(zone).epochMilliseconds<Date.parse(end);day=day.add({days:1})){
     if(windows(state,day).protectedTime.some(w=>w.start<Date.parse(end)&&w.end>Date.parse(start))) throw Error('Calendar conflict with protected time. Choose another slot.');
   }

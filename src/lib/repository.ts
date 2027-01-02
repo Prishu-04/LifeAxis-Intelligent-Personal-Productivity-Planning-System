@@ -101,8 +101,8 @@ export class LocalRepository implements Repository {
 
   commit(input: LocalCommandBatch) { return this.transact(()=>input); }
 
-  async editCalendar(expected:number,build:(state:State,at:Instant)=>LocalCommandBatch) {
-    return this.write(build,{expected});
+  async editCalendar(expected:number,build:(state:State,at:Instant)=>LocalCommandBatch,confirmed?:UUID) {
+    return this.write(build,{expected,confirmed});
   }
 
   async undoCalendar(id:UUID) {
@@ -117,7 +117,7 @@ export class LocalRepository implements Repository {
 
   transact(build:(state:State,at:Instant)=>LocalCommandBatch) {return this.write(build);}
 
-  private async write(build:(state:State,at:Instant)=>unknown,calendar?:{expected:number;undo?:boolean}): Promise<LocalCommitResult> {
+  private async write(build:(state:State,at:Instant)=>unknown,calendar?:{expected:number;undo?:boolean;confirmed?:UUID}): Promise<LocalCommitResult> {
     return this.db.transaction('rw', this.db.tables, async () => {
       const state=await this.read();
       if(calendar && calendarStamp(state)!==calendar.expected) throw Error('Calendar changed. Reopen the event or preview.');
@@ -158,7 +158,7 @@ export class LocalRepository implements Repository {
       const after=await this.read();
       validateLinks(after);
       if(calendar && !calendar.undo){
-        checkCalendar(state,after,seen);
+        checkCalendar(state,after,seen,calendar.confirmed);
         await this.db.table('operations').put({id:'calendar-undo',operation_id:batch.operation_id,expected:calendarStamp(after),inverse});
       }
       return { operation_id: batch.operation_id, revisions };

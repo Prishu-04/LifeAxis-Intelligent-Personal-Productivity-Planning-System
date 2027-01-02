@@ -2,6 +2,10 @@
 
 Version 1.1 | Proposed original design | Related: PROJECT_REQUIREMENTS.md, ARCHITECTURE.md, TESTING.md
 
+## Phase 05 · Calendar
+
+Keep the selected view, date navigation and event actions above the calendar. Daily targets and task scheduling open on demand. A phone starts in Day and the Week grid scrolls horizontally inside the calendar. Use the installed FullCalendar interaction mirror and equal 15-minute grid and snap intervals. Display the proposed date, time and duration while moving timed events. Pair event colors with type text, a lock icon and a source label. The date and time form supports keyboard and touch. Group shifts require a preview. Keep Undo above the grid and mobile dock.
+
 ## Phase 04 · Today
 
 The dashboard replaces the repeated summary row with actionable widgets. Desktop uses a 7:5 grid at 1280px and above, with equal columns below that width. Standard and wide cards follow document order. Below 768px cards form one column and priorities lead by default. The editor uses the active breakpoint at opening. Pointer handles and keyboard buttons change an unsaved draft. Movement is announced, Escape discards changes and Save layout commits them. The availability strip shows open time in the configured workday. Text and time links supplement the color segments. The numeric capacity also respects planning check-ins.

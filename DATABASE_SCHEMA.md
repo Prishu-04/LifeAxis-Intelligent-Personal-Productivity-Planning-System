@@ -66,6 +66,8 @@ Workspace.settings typed shape: theme dark/light/system, reduce_motion bool, dai
 
 Dexie v6 adds `settings.dashboard_layouts` to the local workspace. The optional archive field contains `desktop`, `tablet` and `mobile` arrays of `{id, size, hidden}`. Array position defines order. Each registered ID occurs once per array, at least one remains visible, and size is `standard` or `wide`. Mobile ignores widths. The legacy `dashboard_cards` field remains intact. The local workspace revision protects layout writes. No SQL migration.
 
+Phase 05 uses the existing `operations` table for a single local `calendar-undo` entry containing the operation ID, expected calendar revision sum and inverse mutations. Regular operation identifiers remain UUIDs. The inverse and calendar view preferences are excluded from archives. Dexie stays at v6 and backup JSON stays at v4.
+
 Phase 03 local archive schema v2 appends recurrence rules/exceptions, planner check-ins, plan changes, focus sessions and reserved roadmap/topic stores. v1 exports remain accepted and are normalized to empty Phase 03 collections before restore. Plan change snapshots retain only block fields, never operational revision rows.
 
 ## 3. Learning and university tables

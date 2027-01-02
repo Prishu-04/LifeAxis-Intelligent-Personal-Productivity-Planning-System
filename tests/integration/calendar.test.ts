@@ -58,3 +58,15 @@ it('rolls back a conflicting batch, persists the inverse and rejects stale undo'
   await expect(copy.undoCalendar(edit.operation_id)).rejects.toThrow(/changed/);
   expect((await copy.get('calendar_blocks',first.id))?.title).toBe('Newer');copy.close();
 });
+
+it('allows only an explicitly confirmed direct commitment edit and keeps actual time read-only',async()=>{
+  const data=initialWorkspace(),id=data.workspace.id;
+  const fixed={...columns(id),...block('2027-01-05T10:00','fixed')},actual={...columns(id),...block('2027-01-05T13:00','actual')};
+  data.records.calendar_blocks.push(fixed,actual);
+  const repo=new LocalRepository(id,clock);await repo.initialize(data);
+  const update=async(row:typeof fixed,confirmed?:typeof id)=>repo.editCalendar(calendarStamp(await repo.snapshot()),s=>batch(s,[{...base(s,'calendar_blocks',row),action:'update',fields:{title:'Confirmed'}}]),confirmed);
+  await expect(update(fixed)).rejects.toThrow(/Locked/);
+  await expect(update(actual,actual.id)).rejects.toThrow(/Locked/);
+  await update(fixed,fixed.id);
+  expect((await repo.get('calendar_blocks',fixed.id))?.title).toBe('Confirmed');repo.close();
+});
