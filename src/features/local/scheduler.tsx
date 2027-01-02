@@ -1,5 +1,5 @@
 'use client';
-import { useContext,useMemo,useState } from 'react';
+import { useContext,useState } from 'react';
 import { ArrowRight,CalendarRange,RefreshCw } from 'lucide-react';
 import { WorkspaceContext } from '../../components/shell';
 import { RouteLink } from '../../components/navigation';
@@ -16,7 +16,7 @@ function label(task:Task) {return `${task.title} · ${task.estimated_min??'?'} m
 export function Review({local,current,days,close}:{local:Local;current:Instant;days:number;close:()=>void}) {
   const short=(s:string)=>new Date(s).toLocaleString(local.state.workspace.locale,{dateStyle:'short',timeStyle:'short',timeZone:local.state.workspace.timezone});
   const input={first:dateAt(current,local.state.workspace.timezone),days,now:current,replan:true};
-  const plan=useMemo(()=>proposal(local.state,input),[local.state,current]);
+  const [plan,setPlan]=useState(()=>proposal(local.state,input));
   const [selected,choose]=useState<Set<UUID>>(()=>new Set(plan.changes.map(c=>c.task.id)));
   const [error,fail]=useState(''),[busy,wait]=useState(false);
   async function apply() {
@@ -28,6 +28,11 @@ export function Review({local,current,days,close}:{local:Local;current:Instant;d
   }
   return <Dialog title="Review proposed plan" close={()=>!busy&&close()}>
     <div className="stack">
+      <Field label="Scheduling strategy" kind="select" value={plan.request.replan?'move':'keep'} onChange={e=>{
+        const next=proposal(local.state,{...input,replan:e.target.value==='move'});
+        setPlan(next);choose(new Set(next.changes.map(c=>c.task.id)));fail('');
+      }}><option value="move">Replan eligible flexible tasks</option><option value="keep">Keep existing slots and fill gaps</option></Field>
+      <small>{plan.request.first} · {days} {days===1?'day':'days'} · {local.state.workspace.timezone}</small>
       <Card><SectionHeader title="Available capacity"/><strong>{plan.capacity} min</strong><small>Buffers, protected time and existing events deducted.</small></Card>
       {plan.warnings.length>0&&<Card><SectionHeader title="Existing conflicts"/>{plan.warnings.map((w,i)=><p key={i} role="status">{w}</p>)}</Card>}
       <section><h3>Proposed changes</h3>{plan.changes.length?plan.changes.map(change=><label className="proposal-row" key={change.task.id}>
