@@ -1,5 +1,47 @@
 import { expect, test } from '@playwright/test';
 
+test('Today reflects scheduled work, task completion, check-ins, planning and focus',async({page},info)=>{
+  await page.clock.setFixedTime(new Date('2027-01-06T04:00:00Z'));
+  await page.goto('/');
+  await page.getByLabel('Workspace name').fill('Synthetic dashboard');
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  await button('Create workspace').click();
+  const capacity=page.locator('[data-widget=availability] strong');
+  await expect(capacity).toHaveText('8h 30m');
+  await page.goto('/calendar');
+  await button('Add work').click();
+  await page.getByLabel('Work title').fill('Synthetic design review');
+  await page.getByLabel('Start time (optional)').fill('12:00');
+  await button('Save work').click();
+  await expect(page.locator('.daily-scroll').getByText('Booked')).toBeVisible();
+  await page.goto('/today');
+  await expect(capacity).toHaveText('7h 40m');
+  await expect(page.locator('[data-widget=timeline]')).toContainText('Synthetic design review');
+  await button('Add priority').click();
+  await page.getByLabel('Task title').fill('Prepare synthetic notes tomorrow');
+  await button('Review draft').click();
+  await button('Save task').click();
+  const priorities=page.locator('[data-widget=priorities]');
+  await expect(priorities).toContainText('0 of 1 complete');
+  await expect(page.locator('[data-widget=deadlines]')).toContainText('Prepare synthetic notes');
+  await page.screenshot({path:info.outputPath('populated.png'),fullPage:true,animations:'disabled'});
+  await priorities.getByRole('checkbox').check();
+  await expect(priorities).toContainText('1 of 1 complete');
+  await expect(page.locator('[data-widget=deadlines]')).not.toContainText('Prepare synthetic notes');
+  await page.getByText("Today's planning check-in").click();
+  await page.getByLabel('Capacity cap (minutes, optional)').fill('45');
+  await button('Save check-in').click();
+  await expect(capacity).toHaveText('45m');
+  await button('Preview plan').click();
+  await expect(page.getByRole('dialog',{name:'Review proposed plan'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await button('Start focus').click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await expect(capacity).toHaveText('45m');
+});
+
 test('customize Today by keyboard and drag, persist, restore and reset each screen independently',async({page,viewport},info)=>{
   await page.goto('/');
   await page.getByLabel('Workspace name').fill('Synthetic dashboard');
@@ -42,6 +84,8 @@ test('customize Today by keyboard and drag, persist, restore and reset each scre
   await customize.click();
   await button('Reset layout').click();
   await button('Save layout').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(grid.first()).toHaveAttribute('data-widget',first);
   await page.reload();
   await expect(grid.first()).toHaveAttribute('data-widget',first);
   await expect(page.locator('[data-widget=study]')).toBeVisible();

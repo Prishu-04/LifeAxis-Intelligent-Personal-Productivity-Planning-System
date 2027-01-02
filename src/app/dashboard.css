@@ -1,5 +1,5 @@
 .today-actions,.layout-actions,.free-slots,.now-marker { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-.widget-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.widget-grid { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:18px; }
 .widget-grid > div { min-width:0; }
 .widget-grid [data-size=wide] { grid-column:1/-1; }
 .widget-grid .card { height:100%; }
@@ -16,6 +16,9 @@
 .now-marker::after { content:''; height:1px; flex:1; background:var(--aurora); }
 .capacity strong,.study-summary strong { font-size:32px; font-variant-numeric:tabular-nums; }
 .capacity strong { color:var(--color-secondary); }
+.capacity-track { height:10px; background:var(--color-border); border-radius:6px; position:relative; overflow:hidden; margin-top:16px; }
+.capacity-track span { position:absolute; inset-block:0; background:var(--color-secondary); }
+.capacity-scale { display:flex; justify-content:space-between; color:var(--color-muted); font-variant-numeric:tabular-nums; font-size:12px; margin-top:4px; }
 .free-slots { margin-top:12px; }
 .free-slots a { padding-inline:12px; font-variant-numeric:tabular-nums; border-radius:var(--radius-control); background:var(--color-raised); }
 .study-summary progress { margin:16px 0; color:var(--color-primary); }
@@ -30,6 +33,9 @@
 .grip { display:grid; place-content:center; min-height:44px; color:var(--color-muted); cursor:grab; touch-action:none; user-select:none; }
 .grip:active { cursor:grabbing; }
 .layout-actions { justify-content:space-between; margin-top:16px; }
+@media(max-width:1279px) {
+  .widget-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 @media(max-width:1023px) {
   .widget-grid { gap:14px; }
   .today-dashboard .page-title { flex-wrap:wrap; }

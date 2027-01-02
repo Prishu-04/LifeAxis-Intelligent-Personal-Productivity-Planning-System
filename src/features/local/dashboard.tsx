@@ -50,9 +50,13 @@ export function Dashboard() {
   let day:ReturnType<typeof availability>|undefined;
   try { day=availability(local.state,today,1,current); } catch { /* Keep unrelated widgets usable. */ }
   const scheduleError=<p role="alert">Could not calculate today’s schedule. Check availability and recurring events.</p>;
-  const blocks=day?.items.filter(e=>e.end>Date.parse(current)&&e.start<day!.end)??[];
+  const blocks=day?day.items.filter(e=>e.end>Date.parse(current)&&e.start<day.end):[];
   const gaps=day?.gaps(day.items)[0]??[];
   const openMinutes=gaps.reduce((n,g)=>n+Math.floor((g.end-g.start)/minute),0);
+  const startOfWindow=zoned(current,zone).withPlainTime(workspace.settings.daily_start).epochMilliseconds;
+  const endOfWindow=zoned(current,zone).withPlainTime(workspace.settings.daily_end).epochMilliseconds;
+  const percent=(ms:number)=>`${100*ms/Math.max(1,endOfWindow-startOfWindow)}%`;
+  const completed=top.filter(t=>t.status==='done').length;
   const renderers={
     timeline:()=> <Card className="timeline"><SectionHeader title={widgets.timeline}><RouteLink href={calendar}>Calendar <ArrowRight/></RouteLink></SectionHeader>
       <div className="now-marker"><Clock3/> Now · {time.format(new Date(current))}<span>{zone}</span></div>
@@ -62,11 +66,13 @@ export function Dashboard() {
       </li>)}</ol>:<EmptyState>No more planned events today. <RouteLink href={calendar}>Schedule an event</RouteLink></EmptyState>}
       {blocks.length>5 && <RouteLink href={calendar}>View all {blocks.length} events</RouteLink>}</Card>,
     priorities:()=> <Card className="priorities"><SectionHeader title={widgets.priorities}><RouteLink href="/tasks">Tasks <ArrowRight/></RouteLink></SectionHeader>
-      {top.length>0 && <div className="completion">{top.filter(t=>t.status==='done').length} of {top.length} complete<Progress label="Priorities completed" value={top.filter(t=>t.status==='done').length} total={top.length}/></div>}
+      {top.length>0 && <div className="completion">{completed} of {top.length} complete<Progress label="Priorities completed" value={completed} total={top.length}/></div>}
       <TaskList local={local} tasks={top} edit={edit} empty="Star up to three tasks to focus on today."/>
       {free && <Button variant="secondary" onClick={()=>edit(undefined,free)}><Plus/>Add priority</Button>}</Card>,
     availability:()=> <Card className="capacity"><SectionHeader title={widgets.availability}><RouteLink href="/settings">Edit availability <ArrowRight/></RouteLink></SectionHeader>
-      {day?<><strong>{duration(day.capacity)}</strong><small>Plannable today after buffers, commitments and check-in limits</small>
+      {day?<><strong>{duration(day.capacity)}</strong><small>Plannable from {duration(openMinutes)} open after commitments and buffers{day.capacity<openMinutes?' · Limited by your check-in':''}</small>
+        <div className="capacity-track" aria-hidden="true">{gaps.map(g=><span key={g.start} style={{left:percent(g.start-startOfWindow),width:percent(g.end-g.start)}}/>)}</div>
+        <div className="capacity-scale"><span>{workspace.settings.daily_start}</span><span>{workspace.settings.daily_end}</span></div>
         {openMinutes>0 && <div className="free-slots">{gaps.slice(0,3).map(g=><RouteLink key={g.start} href={calendar}>{time.format(g.start)}–{time.format(g.end)}</RouteLink>)}{gaps.length>3 && <RouteLink href={calendar}>+{gaps.length-3} more</RouteLink>}</div>}
         {!day.capacity && <RouteLink href="/planning">Review planning options <ArrowRight/></RouteLink>}</>:scheduleError}</Card>,
     deadlines:()=> <Card><SectionHeader title={widgets.deadlines}><RouteLink href="/tasks">View tasks <ArrowRight/></RouteLink></SectionHeader>

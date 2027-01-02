@@ -47,6 +47,28 @@ it('restores an older v4 archive before adding layout defaults, then round trips
   repo.close();copy.close();
 });
 
+it('upgrades a v5 database once without rewriting revisions or pending work',async()=>{
+  const {workspace}=initialWorkspace();
+  delete workspace.settings.dashboard_layouts;
+  const db=new Dexie(`lifeaxis-${workspace.id}`);
+  const pending={batch_id:newId(),state:'pending'};
+  db.version(5).stores({workspaces:'id',revisions:'id',outbox:'batch_id'});
+  await db.table('workspaces').add(workspace);
+  await db.table('revisions').add({id:workspace.id,revision:7});
+  await db.table('outbox').add(pending);
+  db.close();
+  const repo=new LocalRepository(workspace.id,clock);
+  const state=await repo.snapshot();
+  expect(state.workspace).toEqual({...workspace,settings:{...workspace.settings,dashboard_layouts:defaultDashboard()}});
+  expect(state.revisions[workspace.id]).toBe(7);
+  repo.close();
+  const reopened=new Dexie(`lifeaxis-${workspace.id}`);
+  await reopened.open();
+  expect(reopened.verno).toBe(6);
+  expect(await reopened.table('outbox').toArray()).toEqual([pending]);
+  reopened.close();
+});
+
 it('preserves a synthetic pre-upgrade workspace, imported links and trash through v4 restore', async () => {
   const data = initialWorkspace();
   data.workspace.week_start = 7;
