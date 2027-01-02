@@ -264,7 +264,8 @@ export class LocalRepository implements Repository {
   async receive(owner:UUID,after:string,changes:Remote[],choice?:{useCloud:boolean;revision:number;order:number}){
     return this.db.transaction('rw',this.db.tables,async()=>{
       const {s,meta,batches}=await this.active(owner);
-      if(meta.cursor!==after||choice&&(choice.revision!==revisionSum(s)||choice.order!==meta.order||JSON.stringify(changes)!==JSON.stringify(meta.conflicts)))throw Error('Data changed. Review both versions again.');
+      if(meta.cursor!==after||choice&&(choice.revision!==revisionSum(s)||choice.order!==meta.order||!meta.conflicts.length||changes.at(-1)?.cursor!==meta.conflicts.at(-1)?.cursor))throw Error('Data changed. Review both versions again.');
+      if(choice)changes=meta.conflicts;
       const dirty=new Set(batches.flatMap(b=>b.operations.map(op=>op.record_id)));
       const latest=new Map<UUID,Remote>();
       for(const c of changes){
@@ -274,9 +275,10 @@ export class LocalRepository implements Repository {
       }
       if(!choice&&[...latest.keys()].some(id=>dirty.has(id))){await this.saveMeta({...meta,conflicts:changes});return false;}
       const restores=new Set<UUID>();
+      const deleted=new Set(entries(s).filter(item=>item.row.deleted_at).map(item=>item.row.id));
       for(const [id,c] of latest){
         meta.versions[id]=c.version;
-        if(dirty.has(id)&&choice&&!choice.useCloud){
+        if(dirty.has(id)&&choice&&!choice.useCloud&&!(deleted.has(id)&&c.action==='delete')){
           if(c.action==='delete')restores.add(id);
           continue;
         }

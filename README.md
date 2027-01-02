@@ -1,5 +1,7 @@
 # LifeAxis
 
+**Settings → Connect** opens optional manual sync. On a configured installation, sign in with an existing account, review the upload scope, then choose **Keep local only** or **Enable sync and upload**. Use **Sync now** on each device. A second browser can download a workspace after signing in. Export a private backup before resolving conflicting edits. Signing out retains browser data. [Phase 06 report](docs/phase-reports/phase-06.md)
+
 Open **Calendar** to switch between Day, Week, Month, Year and a seven-day Agenda. **Daily targets** opens the existing work tracker. **Tasks to schedule** lets you drag or select a task and review the slot. **Quick event** accepts phrases such as `Review tomorrow at 14:30 for 45 min`. Check the draft before saving. Select a flexible event to move or resize it with the keyboard or by touch. **Move events** previews a group shift. **Smart reschedule** proposes a seven-day plan starting today. [Phase 05 report](docs/phase-reports/phase-05.md)
 
 Use **Today → Customize** to reorder widgets with the handles or arrow buttons, change widths, hide cards or restore Daily targets. Choose **Save layout** to keep changes for this workspace and screen size. **Reset layout** restores the defaults when saved. Desktop, tablet and mobile layouts are independent. See the [Phase 04 report](docs/phase-reports/phase-04.md).

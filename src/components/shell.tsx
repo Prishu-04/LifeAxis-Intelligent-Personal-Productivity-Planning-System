@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { Bell, ChevronRight, Keyboard, Menu, Moon, PanelLeft, Plus, Search, Sun } from 'lucide-react';
 import { destinations } from '@/features/preview/routes';
@@ -26,13 +26,15 @@ type Shell = {
 export const WorkspaceContext = createContext<Shell | null>(null);
 
 function SyncIndicator() {
+  const sync=useContext(WorkspaceContext)?.local.state.sync;
   const [online,set] = useState(true);
   useEffect(() => {
     const update = () => set(navigator.onLine);
     update(); window.addEventListener('online',update); window.addEventListener('offline',update);
     return () => { window.removeEventListener('online',update); window.removeEventListener('offline',update); };
   },[]);
-  return <span className="sync" role="status"><i />{online ? 'Local' : 'Offline'}</span>;
+  const label=!sync?'Local':sync.paused?'Paused':sync.conflicts.length?'Conflict':sync.pending?'Pending':'Manual';
+  return <span className="sync" role="status"><i />{online ? label : 'Offline'}</span>;
 }
 
 function AppHeader({ light, changeTheme, open, collapsed, collapse }: Pick<Shell, 'light' | 'changeTheme' | 'open'> & { collapsed: boolean; collapse: () => void }) {

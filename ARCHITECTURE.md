@@ -274,6 +274,12 @@ Keep FullCalendar's installed day, time and multi-month grids. Render the seven-
 
 The calendar editor, drop, resize and bulk actions share a revision-checked Dexie transaction. Validate the resulting schedule against the full workspace, including hidden events. Record one inverse in the existing operations store and discard it after successful undo. The calendar revision sum includes workspace, availability, blocks, series and exceptions. Their revisions increase monotonically, including soft deletion. A later change invalidates undo. The scheduler retains its separate plan log and explicit approval flow. Calendar writes stay local.
 
+### ADR 014 — Optional manual sync
+
+Keep IndexedDB canonical. A transaction writes one immutable UUID batch with projected base versions alongside each enrolled mutation. Explicit sync pushes oldest first, retries the same UUID after interruption, then pulls through the latest cursor. Stage pages until a full batch can be checked against the workspace graph. Apply downloaded changes together, retaining dirty records and both versions on conflicts. Server revisions live separately from the local edit counter. An export omits account binding, conflicts and transport metadata. Restore creates an independent local workspace.
+
+Use verified Supabase email codes and a dedicated restricted PostgreSQL role in a private schema. Store versioned validated JSON records in an append-only log to reuse the current strict entity registry. This differs from the proposed normalized tables and per-module enrollment. Linked records form a single consent scope. The registry has no journal, finance or workout tables. Review privacy scope before adding entity types. No background uploads or external service grants.
+
 ### ADR 012 — Workspace dashboard preferences
 
 Store three validated layouts in workspace settings. Use a dedicated revision-checked transaction to avoid modifying availability windows or domains. Dexie v6 adds defaults only to a workspace missing layouts. Preserve the legacy JSON shape during checksum verification and supply defaults at initialization. New v4 exports carry layouts. Older strict readers may reject the optional field, so retain pre-upgrade backups and recover with a compatible reader. No derived metric is stored. The dashboard uses the scheduler’s capacity calculation, current local snapshot and workspace timezone. Provider widgets are absent from the registry until available.

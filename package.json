@@ -15,6 +15,7 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "test:db": "node scripts/test-sync.mjs",
     "test:e2e": "playwright test",
     "check:contracts": "node scripts/check-contracts.mjs"
   },

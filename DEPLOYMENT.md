@@ -1,5 +1,11 @@
 # LifeAxis — Deployment, Operations & Release Runbook
 
+## Phase 06 operator gate
+
+Leave `APP_SYNC_ENABLED=false` for local-only, production and untrusted previews. Use separate approved staging and production projects, credentials and origins. Never copy production data into tests. After approval, back up staging, apply `supabase/migrations/202701020001_sync.sql` as a migration administrator, and create a dedicated `lifeaxis_app` LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS with membership only in `lifeaxis_sync`. Keep `lifeaxis` outside PostgREST exposed schemas. Set server-only `SYNC_DATABASE_URL` with this login and verified TLS. Never use a privileged database login or service role for the app.
+
+Set `NEXT_PUBLIC_APP_URL` to the exact HTTPS origin without a trailing slash, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to that environment’s public settings. Configure the Supabase magic-link email template to include `{{ .Token }}` for existing verified users. Enable the flag only in the approved environment. Confirm email delivery, rate limits, cookie refresh, RLS and recovery with synthetic users before requesting production approval. Disable the flag to halt transfers. Retain database history and browser storage through rollback. Older builds cannot open Dexie v7 directly, so keep a compatible recovery build and private JSON backups.
+
 Version 1.1 | [Existing Vercel production site](https://life-axis-intelligent-personal-prod.vercel.app/) | Related: ARCHITECTURE.md, SECURITY.md, TESTING.md
 
 The [v2 baseline report](docs/phase-reports/phase-01.md) records the verified production revision. This runbook also describes future cloud and release procedures. Hosting alone provides no backup or sync of local workspaces.

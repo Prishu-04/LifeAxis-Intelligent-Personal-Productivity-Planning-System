@@ -2,6 +2,12 @@
 
 Version 1.0 | Proposed PostgreSQL + Dexie mirrored logical schema | Companion: ARCHITECTURE.md, API_DOCUMENTATION.md, SECURITY.md
 
+## Phase 06 implementation
+
+`supabase/migrations/202701020001_sync.sql` defines the deployed shape to use after approval. Private `lifeaxis.workspaces` stores the owner and sequence. A composite foreign key restricts `memberships` to that owner. `change_log` keeps each record version including tombstones. `operation_log` keys receipts by workspace and batch UUID. `upload_pages` holds incomplete uploads, pruned on subsequent pushes after 24 hours. RLS applies to all five tables. The remaining normalized cloud model below is a proposal.
+
+Dexie v7 adds `sync_state` and an outbox index on device and order. Legacy outbox entries are retained without enrolling them. JSON archive format stays at v4.
+
 ## 1. Storage model and conventions
 
 PostgreSQL is optional authenticated cloud source for committed server versions. IndexedDB/Dexie is local source for UI (including offline unacknowledged writes). All syncable entities use the same stable snake_case record fields in storage and wire. UI view models may use camelCase. Use Zod validators in src/domain/schemas; infer TypeScript types. Money integer minor units (paise); durations integer minutes, weight numeric kg, timestamps RFC3339 UTC, date-only YYYY-MM-DD in configured timezone; week starts Monday but configurable. IDs UUID generated on client. Empty vs unknown explicit null rather than false/0. Every field below required unless marked ?; default values applied by validator and schema migration. All title/name trim, nonempty <=200 chars; notes <=20k chars unless documented; bounded arrays, safe URL schemes. Unit strings length <=32; tags array max 30 normalized entries.

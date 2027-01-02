@@ -2,6 +2,16 @@
 
 Version 1.0 (contract draft) | REST JSON /api/v1 | Canonical field names: DATABASE_SCHEMA.md | Server boundary: ARCHITECTURE.md | Privacy: SECURITY.md
 
+## Phase 06 implemented routes
+
+The following supersedes draft auth and sync examples below. All requests except health require `X-LifeAxis: 1`. POST requires the configured Origin. Send JSON with `Content-Type: application/json`. Responses carry `request_id` and either `data` or `error.code`. Sync disabled returns 503. A missing session returns 401. Account mismatch returns 403 and an inaccessible workspace returns 404.
+
+- POST `/api/v1/auth/code` accepts email, `/auth/verify` accepts email and token, `/auth/refresh` and `/auth/logout` use HttpOnly cookies. No signup or external authorization.
+- GET `/api/v1/session` returns `user_id`, `email`, `workspace_ids`. Include `X-LifeAxis-Account` matching the session for all workspace calls.
+- POST `/api/v1/workspaces` accepts `id` and `consent=true`. The initial batch supplies settings and records.
+- POST `/api/v1/workspaces/:id/sync/push` accepts `pushPage` in `src/domain/sync.ts`. Send zero-based pages in order, at most 100 operations each. Retry from page zero with unchanged batch UUID and content. Responses contain `staged` or a receipt. A 409 requires inspecting the error code before retrying.
+- GET `/api/v1/workspaces/:id/sync/pull?after=&limit=100` returns `pullPage`. Treat cursors as opaque. Download all pages before applying. A 410 requires recovery from an intact copy. No automated reset.
+
 ## 1. API model
 
 All normal personal CRUD works through a local repository: no unnecessary HTTP dependency. Optional cloud operations use versioned REST endpoints, authenticated same-origin session and user-scoped Postgres transactions/RLS. Do not implement separate inconsistent CRUD APIs for every page. The same schemas power local use cases and cloud sync entity validation. Endpoint tests in TESTING.md. Wire JSON snake_case, UUIDs, UTC RFC3339 for instants, YYYY-MM-DD for dates, integer minor currency units, integer minutes. Reject unknown fields for mutations; tolerate additive read fields only within compatible schema version. No API keys in client.

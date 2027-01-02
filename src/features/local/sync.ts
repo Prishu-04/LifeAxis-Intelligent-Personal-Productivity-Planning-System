@@ -39,7 +39,12 @@ export async function synchronize(repo:LocalRepository,owner:UUID){
   if(!meta.cursor)await request('workspaces',owner,{id,consent:true});
   for(;;){
     const {head,meta}=await repo.syncHead(owner);
-    if(!head){const {changes}=await pull(id,owner,meta.cursor);return repo.receive(owner,meta.cursor,changes);}
+    if(!head){
+      const {changes}=await pull(id,owner,meta.cursor);
+      const applied=await repo.receive(owner,meta.cursor,changes);
+      if(applied)await activate((await repo.snapshot()).workspace,false);
+      return applied;
+    }
     try{
       for(const page of paginate(head)){
         const response=await request(`workspaces/${id}/sync/push`,owner,page);
