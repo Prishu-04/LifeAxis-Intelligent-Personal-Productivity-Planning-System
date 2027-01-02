@@ -4,7 +4,7 @@ const build = readFileSync('.next/BUILD_ID','utf8').trim();
 const assets = readdirSync('.next/static',{ recursive:true })
   .filter(path => /\.(js|css|woff2)$/.test(path))
   .map(path => `/_next/static/${path.replaceAll('\\','/')}`);
-const pages = ['/today','/settings','/tasks','/calendar','/focus','/planning','/study','/university','/goals','/research','/projects','/career','/onboarding'];
+const pages = ['/today','/inbox','/settings','/tasks','/calendar','/focus','/planning','/study','/university','/goals','/research','/projects','/career','/onboarding'];
 // Vercel's Next.js build integration can emit route data without the local
 // server/app/*.html files. The service worker precache remains URL based, so
 // validate the generated files only for builds where Next writes that layout.

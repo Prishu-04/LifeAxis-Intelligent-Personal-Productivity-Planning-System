@@ -145,8 +145,8 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
   await context.setOffline(true);
   await page.goto('/today');
-  if(viewport && viewport.width<768) await page.getByRole('button',{name:'More'}).click();
-  else if(viewport && viewport.width<1024) await page.getByRole('button',{name:'Open navigation'}).click();
+  if(viewport && viewport.width>=768 && viewport.width<1024) await page.getByRole('button',{name:'Open navigation'}).click();
+  else await page.getByRole('button',{name:'Planner',exact:true}).click();
   await page.getByRole('link',{name:'Calendar',exact:true}).last().click();
   await expect(page).toHaveURL(/\/calendar$/);
   await page.locator('.fc-dayGridMonth-button').click();

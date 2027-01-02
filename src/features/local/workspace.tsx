@@ -17,9 +17,9 @@ import { Study } from './study';
 import { University } from './university';
 import { Career,Goals,Projects,Research } from './work';
 
-function TaskPage() {
+function TaskPage({inbox = false}: {inbox?: boolean}) {
   const {local,edit} = useContext(WorkspaceContext)!;
-  const [status,filter] = useState('all');
+  const [status,filter] = useState(inbox ? 'inbox' : 'all');
   const [search,find] = useState('');
   const [priority,choose] = useState('');
   const [domain,select] = useState('');
@@ -28,11 +28,11 @@ function TaskPage() {
     && (!priority || priority===t.priority) && (!domain || domain===t.domain_id)
     && [t.title,...t.tags].join(' ').toLowerCase().includes(search.toLowerCase().trim()))
     .sort((a,b) => b.created_at.localeCompare(a.created_at));
-  return <><PageHeader title="Tasks" actions={<Button onClick={() => edit()}><Plus />Add task</Button>} />
+  return <><PageHeader title={inbox ? 'Inbox' : 'Tasks'} actions={<Button onClick={() => edit()}><Plus />Add task</Button>} />
     <Card><div className="filters">
       <Field label="Search tasks" type="search" placeholder="Title or tag" value={search} onChange={e => find(e.target.value)} />
-      <Field label="Show" kind="select" value={status} onChange={e => filter(e.target.value)}>
-        <option value="all">All tasks</option>{enums.task_status.options.map(s => <option key={s} value={s}>{statusText(s)}</option>)}<option value="trash">Trash</option></Field>
+      {inbox ? <Link href="/tasks">All tasks <ArrowRight /></Link> : <Field label="Show" kind="select" value={status} onChange={e => filter(e.target.value)}>
+        <option value="all">All tasks</option>{enums.task_status.options.map(s => <option key={s} value={s}>{statusText(s)}</option>)}<option value="trash">Trash</option></Field>}
       <Field label="Priority filter" kind="select" value={priority} onChange={e => choose(e.target.value)}><option value="">All priorities</option>{enums.task_priority.options.map(p => <option key={p} value={p}>{p.toUpperCase()}</option>)}</Field>
       <Field label="Domain filter" kind="select" value={domain} onChange={e => select(e.target.value)}><option value="">All domains</option>{records.domains.filter(d => !d.deleted_at).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</Field>
     </div><TaskList local={local} tasks={visible} edit={edit} empty={status==='trash' ? 'Trash is empty.' : 'No matching tasks. Add a task or change the filters.'} /></Card></>;
@@ -50,7 +50,7 @@ export function Workspace({ title,detail }: { title: string;detail?:string }) {
   const { workspace } = local.state;
   const zone = workspace.timezone;
   if (title==='Settings') return <SettingsPage local={local} theme={appearance} />;
-  if (title==='Tasks') return <TaskPage />;
+  if (title==='Tasks'||title==='Inbox') return <TaskPage key={title} inbox={title==='Inbox'} />;
   if (title==='Calendar'||title==='Study'||title==='Study roadmap') return <Suspense fallback={<p role="status">Opening {title}…</p>}><PlannerView title={title} detail={detail}/></Suspense>;
   if (title==='Focus') return <Focus local={local}/>;
   if (title==='University') return <University local={local} current={current}/>;

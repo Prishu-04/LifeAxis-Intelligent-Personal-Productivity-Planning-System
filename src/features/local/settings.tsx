@@ -134,6 +134,7 @@ export function Onboarding({ theme, brand }: { theme: React.ReactNode; brand: Re
 export function SettingsPage({ local, theme }: { local: Local; theme: React.ReactNode }) {
   return <><PageHeader title="Settings" /><div className="panels prefs">
     <Card><h2>Workspace</h2><Preferences local={local} key={local.state.workspace.id} /></Card>
-    <div className="stack"><Card className="stack"><h2>Appearance</h2>{theme}</Card><Card><DataTools local={local} /></Card></div>
+    <div className="stack"><Card className="stack"><h2>Appearance</h2>{theme}</Card><Card><DataTools local={local} /></Card>
+      <Card className="stack"><h2 id="connect" tabIndex={-1}>Connect</h2><p>This workspace is local to this browser. Account connections, cloud sync and external notifications are unavailable.</p></Card></div>
   </div></>;
 }

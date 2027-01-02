@@ -124,7 +124,7 @@ td,th,caption,.plan-row { padding: 10px 0; border-bottom: 1px solid var(--line);
     --ease: cubic-bezier(.2,.8,.2,1);
     & :is(.btn,.nav-item,.result,.profile,.task input) { transition: background-color 160ms, transform 150ms var(--ease); }
     & .btn:enabled:active { transform: scale(.98); }
-    & :is(.page-title,.toast:not(:empty),.undo-bar) { animation: enter 160ms var(--ease); }
+    & :is(.route-view,.toast:not(:empty),.undo-bar) { animation: enter 160ms var(--ease); }
     & dialog[open] { animation: enter 200ms var(--ease); }
     & dialog.sheet[open] { animation-name: slide; }
     & dialog[open]::backdrop { animation: fade 180ms ease-out; }

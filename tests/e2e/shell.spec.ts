@@ -112,7 +112,7 @@ test('navigates with the responsive controls and searches by keyboard', async ({
   await onboard(page);
   if (viewport && viewport.width >= 1280) {
     await page.getByLabel('Collapse sidebar').click();
-    await expect(page.locator('aside')).toHaveCSS('width', '72px');
+    await expect(page.locator('aside')).toHaveCSS('width', '80px');
     await page.getByLabel('Expand sidebar').click();
   } else if (viewport && viewport.width >= 768) {
     await page.getByLabel('Open navigation').click();
@@ -125,6 +125,7 @@ test('navigates with the responsive controls and searches by keyboard', async ({
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/calendar$/);
   if (viewport?.width === 768) await page.getByLabel('Open navigation').click();
+  else await page.getByRole('button',{name:'Planner',exact:true}).click();
   await expect(page.getByRole('link', { name: 'Calendar', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 

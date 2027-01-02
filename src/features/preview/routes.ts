@@ -1,11 +1,20 @@
 export const groups = {
-  Plan: ['Today', 'Tasks', 'Calendar', 'Focus', 'Planning', 'Goals'],
-  Work: ['Study', 'University', 'Research', 'Projects', 'Career'],
-  Life: ['Habits', 'Fitness', 'Journal'],
-  Review: ['Analytics', 'Settings'],
-};
-export const destinations = ['Today', 'Tasks', 'Calendar', 'Focus', 'Planning', 'Study', 'University', 'Goals', 'Research', 'Projects', 'Career', 'Settings'];
-const pages = [...Object.values(groups).flat(), 'Money', 'Travel', 'Onboarding'];
+  Planner: ['Calendar', 'Tasks', 'Planning', 'Focus', 'Goals'],
+  Workspaces: ['Study', 'University', 'Research', 'Projects', 'Career'],
+} as const;
+export const destinations = ['Today', 'Inbox', ...groups.Planner, ...groups.Workspaces, 'Settings'] as const;
+export type Destination = typeof destinations[number];
+const pages = [...destinations, 'Habits', 'Fitness', 'Journal', 'Analytics', 'Money', 'Travel', 'Onboarding'];
+
+export function sectionFor(path: string) {
+  const root = path.split('/')[1];
+  if (root === 'today' || root === '') return 'Home';
+  if (root === 'inbox') return 'Inbox';
+  if (root === 'settings') return 'Settings';
+  for (const [section, names] of Object.entries(groups)) {
+    if (names.some(name => name.toLowerCase() === root)) return section;
+  }
+}
 
 export function routeTitle(path: string[]) {
   if (path.length === 1) return pages.find(name => name.toLowerCase() === path[0]);

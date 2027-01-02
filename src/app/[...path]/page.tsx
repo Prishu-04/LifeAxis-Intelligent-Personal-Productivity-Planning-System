@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation';
-import { routeTitle } from '@/features/preview/routes';
+import { destinations, routeTitle } from '@/features/preview/routes';
 import { Workspace } from '@/features/local/workspace';
 import { Scheduler } from '@/features/local/scheduler';
 
 export function generateStaticParams() {
-  return ['today','tasks','calendar','focus','planning','study','university','goals','research','projects','career','settings','onboarding'].map(name => ({ path: [name] }));
+  return [...destinations, 'Onboarding'].map(name => ({ path: [name.toLowerCase()] }));
 }
 
 type Props = { params: Promise<{ path: string[] }> };

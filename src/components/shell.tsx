@@ -1,24 +1,18 @@
 'use client';
 
 import { createContext, useEffect, useState, type ReactNode } from 'react';
-import Link from 'next/link';
-import { LockKeyhole } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { Bell, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleUserRound, Dumbbell, Ellipsis, FlaskConical, FolderKanban, GraduationCap, Keyboard, LayoutDashboard, ListChecks, Menu, Moon, NotebookPen, PanelLeft, Plus, Repeat2, Search, Settings, SquareCheckBig, Sun, Target, Timer, type LucideIcon } from 'lucide-react';
-import { destinations, groups } from '@/features/preview/routes';
+import { Bell, ChevronRight, Keyboard, Menu, Moon, PanelLeft, Plus, Search, Sun } from 'lucide-react';
+import { destinations } from '@/features/preview/routes';
+import { Brand, Breadcrumb, MobileNav, NavigationSheet, RouteLink, Sidebar, type NavPanel } from './navigation';
 import { directory, message as errorMessage, now } from '@/features/local/service';
 import { type Local, DataTools, Onboarding } from '@/features/local/settings';
 import { TaskEditor } from '@/features/local/tasks';
 import type { Task } from '@/domain/entities';
 import type { Instant } from '@/domain/time';
-import { Button, Dialog, EmptyState, ErrorState, Field, IconButton, Sheet, Skeleton, Table, Toast, Wordmark } from './ui';
+import { Button, Dialog, EmptyState, ErrorState, Field, IconButton, Skeleton, Table, Toast, Wordmark } from './ui';
 
-const icons: Record<string, LucideIcon> = {
-  Today: LayoutDashboard, Tasks: SquareCheckBig, Calendar: CalendarDays, Focus: Timer, Goals: Target,
-  Study: BookOpen, University: GraduationCap, Research: FlaskConical, Projects: FolderKanban, Career: BriefcaseBusiness,
-  Habits: Repeat2, Fitness: Dumbbell, Journal: NotebookPen, Analytics: ChartNoAxesColumn, Settings,
-};
-type Panel = 'Navigation' | 'Search' | 'Quick add' | 'Notifications' | 'Keyboard shortcuts';
+type Panel = NavPanel | 'Search' | 'Quick add';
 type Shell = {
   tasks: Task[];
   local: Local;
@@ -31,38 +25,6 @@ type Shell = {
 };
 export const WorkspaceContext = createContext<Shell | null>(null);
 
-function NavItem({ name, close }: { name: string; close?: () => void }) {
-  const path = usePathname();
-  const href = `/${name.toLowerCase()}`;
-  const Icon = icons[name] ?? ListChecks;
-  const content = <><Icon /><span>{name}</span></>;
-  if (!destinations.includes(name)) return <span className="nav-item" aria-disabled="true" title={`${name} unavailable`}>{content}<LockKeyhole className="unavailable" /></span>;
-  return <Link className="nav-item" aria-current={path === href ? 'page' : undefined} aria-label={name} href={href} title={name} onClick={event=>{
-    close?.();
-    if(!navigator.onLine){event.preventDefault();window.location.assign(href);}
-  }}>{content}</Link>;
-}
-
-function Navigation({ close }: { close?: () => void }) {
-  return <nav aria-label="Workspace">{Object.entries(groups).map(([group, names]) =>
-    <div className="nav-group" key={group}><p>{group}</p>{names.map(name => <NavItem key={name} name={name} close={close} />)}</div>)}</nav>;
-}
-
-function Brand() {
-  return <Link className="brand" href="/today" aria-label="LifeAxis home">
-    <Wordmark />
-  </Link>;
-}
-function Sidebar({ open }: Pick<Shell, 'open'>) {
-  return <aside><Brand /><Navigation /><Button variant="ghost" className="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => open('Keyboard shortcuts')}><Keyboard /><span>Shortcuts</span><kbd>Alt /</kbd></Button></aside>;
-}
-function MobileNav({ open }: Pick<Shell, 'open'>) {
-  const path = usePathname();
-  return <nav className="bottom-nav" aria-label="Mobile">
-    {['Today', 'Calendar', 'Tasks', 'Study'].map(name => <NavItem name={name} key={name} />)}
-    <button className="nav-item" aria-current={path === '/settings' ? 'location' : undefined} onClick={() => open('Navigation')}><Ellipsis />More</button>
-  </nav>;
-}
 function SyncIndicator() {
   const [online,set] = useState(true);
   useEffect(() => {
@@ -82,23 +44,33 @@ function AppHeader({ light, changeTheme, open, collapsed, collapse }: Pick<Shell
     <SyncIndicator />
     <IconButton label={`Switch to ${light ? 'dark' : 'light'} mode`} onClick={changeTheme}>{light ? <Moon /> : <Sun />}</IconButton>
     <IconButton className="notifications" label="Notifications" onClick={() => open('Notifications')}><Bell /></IconButton>
-    <Link className="profile" href="/settings" aria-label="Profile and settings"><CircleUserRound /></Link>
     <Button className="quick" onClick={() => open('Quick add')} aria-label="Quick add"><Plus /><span>Quick add</span></Button>
   </header>;
 }
 
-function Palette({ close, open, tasks }: Pick<Shell, 'open' | 'tasks'> & { close: () => void }) {
+function Palette({ close, open, tasks, edit }: Pick<Shell, 'open' | 'tasks' | 'edit'> & { close: () => void }) {
   const [query, setQuery] = useState('');
-  const matches = [...destinations.map(name => ({ name, path: `/${name.toLowerCase()}` })),
-    ...tasks.map(({ title }) => ({ name: title, path: '/tasks' }))]
-    .filter(({ name }) => name.toLowerCase().includes(query.toLowerCase().trim()));
-  return <><Field label="Pages and tasks" type="search" value={query} onChange={e => setQuery(e.target.value)} />
-    {!matches.length && <EmptyState>No matches. Try another search.</EmptyState>}
-    {matches.map(({ name, path }, i) => <Link className="result" key={i} href={path} onClick={close}>{name}<ChevronRight /></Link>)}
-    <Button variant="ghost" onClick={() => open('Keyboard shortcuts')}><Keyboard />Keyboard shortcuts</Button></>;
+  const term=query.toLowerCase().trim();
+  const pages=destinations.filter(name=>(name==='Today'?'Home Today':name).toLowerCase().includes(term));
+  const commands=(['Quick add','Planner','Workspaces','Insights','Connect','Notifications','Keyboard shortcuts'] as const).filter(name=>name.toLowerCase().includes(term));
+  const matches=term?tasks.filter(task=>task.title.toLowerCase().includes(term)).slice(0,25):[];
+  return <div onKeyDown={event=>{
+    if(event.nativeEvent.isComposing) return;
+    const items=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input,.result'));
+    const index=items.findIndex(item=>item===document.activeElement);
+    if(event.key==='ArrowDown'||event.key==='ArrowUp') {
+      event.preventDefault();items[(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus();
+    } else if(event.key==='Enter' && index===0 && term) {event.preventDefault();items[1]?.click();}
+  }}><Field label="Pages and tasks" type="search" value={query} onChange={e => setQuery(e.target.value)} />
+    {!pages.length && !commands.length && !matches.length && <EmptyState>No matches. Try another search.</EmptyState>}
+    {pages.map(name=><RouteLink className="result" key={name} href={`/${name.toLowerCase()}`} onClick={close}>{name==='Today'?'Home · Today':name}<ChevronRight/></RouteLink>)}
+    {commands.map(name=><button className="result" key={name} onClick={()=>open(name)}>{name}<Keyboard/></button>)}
+    {matches.map(task=><button className="result" key={task.id} onClick={()=>edit(task)}>{task.title}<small>Task</small></button>)}
+  </div>;
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const path = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [light, setLight] = useState(false);
   const [preference, setPreference] = useState('system');
@@ -154,7 +126,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [message]);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (panel || e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      if (panel || document.querySelector('dialog[open]') || e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       if (e.ctrlKey || e.metaKey) {
         if (e.key.toLowerCase() !== 'k') return;
         e.preventDefault(); open('Search');
@@ -191,20 +163,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   return <WorkspaceContext.Provider value={{ tasks, local, current, edit, open, light, changeTheme, appearance }}>
     <a className="skip" href="#main">Skip to content</a>
     <div className={`shell ${collapsed ? 'compact' : ''}`}>
-      <Sidebar open={open} />
+      <Sidebar open={open} local={local} />
       <div className="min-w-0"><AppHeader light={light} changeTheme={changeTheme} open={open} collapsed={collapsed} collapse={() => setCollapsed(!collapsed)} />
-        <main id="main" tabIndex={-1}>{children}</main></div>
+        <main id="main" tabIndex={-1}><div className="route-view" key={path}><Breadcrumb/>{children}</div></main></div>
       <MobileNav open={open} />
     </div>
-    {panel === 'Navigation' ? <Sheet title="Navigation" close={close}><Navigation close={close} />
-      <Button variant="ghost" onClick={() => open('Notifications')}><Bell />Notifications</Button></Sheet>
-      : panel === 'Quick add' ? <TaskEditor local={local} {...draft} close={close} /> : panel && <Dialog title={panel} close={close}>
-        {panel === 'Search' && <Palette open={open} close={close} tasks={tasks} />}
-        {panel === 'Notifications' && <EmptyState>No notifications.</EmptyState>}
+    {panel === 'Quick add' ? <TaskEditor local={local} {...draft} close={close} /> :
+      panel==='Search'||panel==='Notifications'||panel==='Keyboard shortcuts' ? <Dialog title={panel} close={close} key={panel}>
+        {panel === 'Search' && <Palette open={open} close={close} tasks={tasks} edit={edit} />}
+        {panel === 'Notifications' && <EmptyState>Push notifications are unavailable. Check Home for upcoming deadlines.</EmptyState>}
         {panel === 'Keyboard shortcuts' && <Table caption="Workspace shortcuts" columns={['Action', 'Keys']}>
           <tr><td>Search</td><td>Ctrl / ⌘ + K</td></tr><tr><td>Quick add</td><td>Alt + Q</td></tr><tr><td>Shortcuts</td><td>Alt + /</td></tr><tr><td>Close dialog</td><td>Esc</td></tr>
         </Table>}
-      </Dialog>}
+      </Dialog> : panel && <NavigationSheet key={panel} panel={panel} local={local} open={open} close={close}/>}
     {undo && <div className="undo-bar" role="status">{undo.label}<Button variant="ghost" onClick={async () => {
       setUndo(null);
       try { await undo.action(); } catch (e) { notify(errorMessage(e)); }
