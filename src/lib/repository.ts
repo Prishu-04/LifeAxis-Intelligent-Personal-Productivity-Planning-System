@@ -8,8 +8,11 @@ import { commonColumns, version } from '../domain/schemas/common';
 import type { ListQuery, LocalCommandBatch, LocalCommitResult, Repository } from '../domain/ports';
 import type { Clock, Instant } from '../domain/time';
 import { calendarStamp, checkCalendar } from '../domain/calendar';
+import { changeFor,entries,outboxSchema,parseRow,syncMeta,type Outbox,type Remote,type SyncMeta } from '../domain/sync';
 
-export type State = Snapshot & { revisions: Readonly<Record<string, number>> };
+export type State = Snapshot & { revisions: Readonly<Record<string, number>>;sync?:SyncMeta };
+const freshId=()=>uuid.parse(crypto.randomUUID());
+export function revisionSum(s:State){return Object.values(s.revisions).reduce((sum,n)=>sum+n,0);}
 type Revision = { id: UUID; revision: number };
 const recordType = recordsSchema.keyof();
 const keys = recordType.options;
@@ -48,6 +51,7 @@ export class LocalRepository implements Repository {
         await table.update(this.workspace_id,{'settings.dashboard_layouts':defaultDashboard()});
       }
     });
+    this.db.version(7).stores({sync_state:'owner',outbox:'batch_id,next_retry_at,[device_id+order]'});
     this.revisions = this.db.table('revisions');
     this.workspaces = this.db.table('workspaces');
   }
@@ -56,7 +60,7 @@ export class LocalRepository implements Repository {
   }
   close() { this.db.close(); }
 
-  async initialize(input: Snapshot) {
+  async initialize(input: Snapshot,replica?:{owner:UUID;cursor:string}) {
     const snapshot = snapshotSchema.parse(input);
     snapshot.workspace.settings.dashboard_layouts ??= defaultDashboard();
     if (snapshot.workspace.id !== this.workspace_id) throw Error('Workspace mismatch.');
@@ -70,6 +74,7 @@ export class LocalRepository implements Repository {
         ids.push(...rows.map(row => row.id));
       }
       await this.revisions.bulkAdd(ids.map(id => ({ id, revision: 1 })));
+      if(replica)await this.saveMeta({...replica,device:freshId(),paused:false,order:0,pending:0,last:this.clock.now(),conflicts:[],versions:Object.fromEntries(entries(snapshot).map(({row})=>[row.id,row.version]))});
     });
   }
 
@@ -79,7 +84,8 @@ export class LocalRepository implements Repository {
     const entries = await Promise.all(keys.map(async key => [key, await this.table(key).toArray()]));
     const data = snapshotSchema.parse({ workspace, records: Object.fromEntries(entries) });
     const revisions = Object.freeze(Object.fromEntries((await this.revisions.toArray()).map(r => [r.id, r.revision])));
-    return { ...data, revisions };
+    const meta=await this.db.table('sync_state').toCollection().first();
+    return { ...data, revisions,...(meta?{sync:syncMeta.parse(meta)}:{}) };
   }
   snapshot() { return this.db.transaction('r', this.db.tables, () => this.read()); }
   subscribe(next: (state: State) => void, error: (reason: unknown) => void) {
@@ -157,6 +163,7 @@ export class LocalRepository implements Repository {
       }
       const after=await this.read();
       validateLinks(after);
+      await this.queue(after,seen,batch.operation_id,new Set(batch.operations.filter(op=>op.action==='restore').map(op=>op.record_id)));
       if(calendar && !calendar.undo){
         checkCalendar(state,after,seen,calendar.confirmed);
         await this.db.table('operations').put({id:'calendar-undo',operation_id:batch.operation_id,expected:calendarStamp(after),inverse});
@@ -168,7 +175,7 @@ export class LocalRepository implements Repository {
   async saveLayout(screen:Breakpoint, layout:Layout, expected:number) {
     const key=breakpoint.parse(screen);
     const rows=layoutSchema.parse(layout);
-    await this.db.transaction('rw',this.workspaces,this.revisions,async()=>{
+    await this.db.transaction('rw',this.db.tables,async()=>{
       const workspace=await this.workspaces.get(this.workspace_id);
       const revision=await this.revisions.get(this.workspace_id);
       if(!workspace || !revision || revision.revision!==expected) throw Error('Workspace changed. Close and reopen Customize to load the latest layout.');
@@ -178,6 +185,7 @@ export class LocalRepository implements Repository {
       workspace.updated_at=this.clock.now();
       await this.workspaces.put(workspaceSchema.parse(workspace));
       await this.revisions.put({id:this.workspace_id,revision:version.parse(expected+1)});
+      if(await this.db.table('sync_state').count())await this.queue(await this.read(),new Set([this.workspace_id]));
     });
   }
 
@@ -188,12 +196,14 @@ export class LocalRepository implements Repository {
       const now = this.clock.now();
       await this.workspaces.put(workspaceSchema.parse({ ...input, created_at: old.created_at, updated_at: now, version: old.version }));
       await this.revisions.put({ id: old.id, revision: expected+1 });
+      const touched=new Set<UUID>([this.workspace_id]);
       for (const type of ['availability_windows','domains'] as const) {
         const table = this.table(type);
         const rows = type === 'domains' ? domains : windows;
         const existing = await table.toArray();
         const removed = existing.filter(r => !r.deleted_at && !rows.some(item => item.id === r.id));
         for (const row of [...rows, ...removed]) {
+          touched.add(row.id);
           const prior = existing.find(r => r.id === row.id);
           const rev = await this.revisions.get(row.id);
           if (prior?.deleted_at || (!!rev !== !!prior)) throw Error('Invalid settings reference.');
@@ -202,7 +212,86 @@ export class LocalRepository implements Repository {
           await this.revisions.put({ id: row.id, revision: (rev?.revision ?? 0)+1 });
         }
       }
-      validateLinks(await this.read());
+      const after=await this.read();validateLinks(after);
+      await this.queue(after,touched);
+    });
+  }
+
+  private async saveMeta(meta:SyncMeta){await this.db.table('sync_state').put(syncMeta.parse(meta));}
+  private async pending(meta:SyncMeta){
+    const rows=await this.db.table('outbox').where('[device_id+order]').between([meta.device,0],[meta.device,Dexie.maxKey]).toArray();
+    const batches=outboxSchema.array().parse(rows);
+    if(batches.length!==meta.pending||batches.some(b=>b.workspace_id!==this.workspace_id))throw Error('Sync queue needs recovery. Export a backup.');
+    return batches;
+  }
+  private async queue(state:State,ids:Set<UUID>,batch_id=freshId(),restores=new Set<UUID>()){
+    const meta=state.sync;if(!meta||!ids.size)return;
+    const versions={...meta.versions};
+    for(const b of await this.pending(meta))for(const op of b.operations)versions[op.record_id]=op.base_version+1;
+    const operations=entries(state).filter(({row})=>ids.has(row.id)).map(item=>changeFor(item,versions[item.row.id]??0,state.revisions[item.row.id]!,restores.has(item.row.id)));
+    if(operations.length!==ids.size)throw Error('Missing record in sync queue.');
+    const batch=outboxSchema.parse({workspace_id:this.workspace_id,batch_id,device_id:meta.device,order:meta.order+1,created_at:this.clock.now(),operations});
+    await this.db.table('outbox').add(batch);
+    await this.saveMeta({...meta,order:batch.order,pending:meta.pending+1});
+  }
+  async enroll(owner:UUID,expected:number){
+    await this.db.transaction('rw',this.db.tables,async()=>{
+      const s=await this.read();if(s.sync||revisionSum(s)!==expected)throw Error('Workspace changed. Review the upload again.');
+      s.sync={owner,device:freshId(),order:0,cursor:'',versions:{},pending:0,paused:false,last:null,conflicts:[]};
+      await this.queue(s,new Set(entries(s).map(i=>i.row.id)));
+    });
+  }
+  async pauseSync(paused:boolean){
+    await this.db.transaction('rw',this.db.tables,async()=>{const {sync}=await this.read();if(sync)await this.saveMeta({...sync,paused});});
+  }
+  private async active(owner:UUID){
+    const s=await this.read(),meta=s.sync;
+    if(!meta||meta.owner!==owner||meta.paused)throw Error('Resume sync with the enrolled account.');
+    return {s,meta,batches:await this.pending(meta)};
+  }
+  async syncHead(owner:UUID){return this.db.transaction('r',this.db.tables,async()=>{
+    const {meta,batches}=await this.active(owner);return {meta,head:batches[0]};
+  });}
+  async acknowledge(owner:UUID,batch:Outbox){
+    await this.db.transaction('rw',this.db.tables,async()=>{
+      const {meta,batches}=await this.active(owner);const head=batches[0];
+      if(!head||head.batch_id!==batch.batch_id)throw Error('Sync changed in another tab. Retry.');
+      for(const op of head.operations)meta.versions[op.record_id]=op.base_version+1;
+      await this.db.table('outbox').delete(head.batch_id);
+      await this.saveMeta({...meta,pending:meta.pending-1});
+    });
+  }
+  async receive(owner:UUID,after:string,changes:Remote[],choice?:{useCloud:boolean;revision:number;order:number}){
+    return this.db.transaction('rw',this.db.tables,async()=>{
+      const {s,meta,batches}=await this.active(owner);
+      if(meta.cursor!==after||choice&&(choice.revision!==revisionSum(s)||choice.order!==meta.order||JSON.stringify(changes)!==JSON.stringify(meta.conflicts)))throw Error('Data changed. Review both versions again.');
+      const dirty=new Set(batches.flatMap(b=>b.operations.map(op=>op.record_id)));
+      const latest=new Map<UUID,Remote>();
+      for(const c of changes){
+        const row=parseRow(c.entity_type,c.record,c.record_id,this.workspace_id);
+        if(row.version!==c.version||!!row.deleted_at!==(c.action==='delete'))throw Error('Invalid cloud version.');
+        if(c.version>(meta.versions[c.record_id]??0))latest.set(c.record_id,c);
+      }
+      if(!choice&&[...latest.keys()].some(id=>dirty.has(id))){await this.saveMeta({...meta,conflicts:changes});return false;}
+      const restores=new Set<UUID>();
+      for(const [id,c] of latest){
+        meta.versions[id]=c.version;
+        if(dirty.has(id)&&choice&&!choice.useCloud){
+          if(c.action==='delete')restores.add(id);
+          continue;
+        }
+        dirty.delete(id);
+        await this.db.table(c.entity_type).put(parseRow(c.entity_type,c.record,id,this.workspace_id));
+        await this.revisions.put({id,revision:(s.revisions[id]??0)+1});
+      }
+      if(choice){
+        for(const b of batches)for(const op of b.operations)if(op.action==='restore'&&!latest.has(op.record_id))restores.add(op.record_id);
+        await this.db.table('outbox').bulkDelete(batches.map(b=>b.batch_id));meta.pending=0;
+      }
+      await this.saveMeta({...meta,cursor:changes.at(-1)?.cursor??after,conflicts:[],last:this.clock.now()});
+      const result=await this.read();validateLinks(result);
+      if(choice)await this.queue(result,dirty,freshId(),restores);
+      return true;
     });
   }
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { SyncPanel } from './sync-panel';
 import { ArrowRight, Database, Download, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { Button, Card, Field, IconButton, PageHeader } from '../../components/ui';
 import { archiveLimit, previewRestore, type Backup, type Snapshot } from '../../domain/archive';
@@ -135,6 +136,6 @@ export function SettingsPage({ local, theme }: { local: Local; theme: React.Reac
   return <><PageHeader title="Settings" /><div className="panels prefs">
     <Card><h2>Workspace</h2><Preferences local={local} key={local.state.workspace.id} /></Card>
     <div className="stack"><Card className="stack"><h2>Appearance</h2>{theme}</Card><Card><DataTools local={local} /></Card>
-      <Card className="stack"><h2 id="connect" tabIndex={-1}>Connect</h2><p>This workspace is local to this browser. Account connections, cloud sync and external notifications are unavailable.</p></Card></div>
+      <Card className="stack"><h2 id="connect" tabIndex={-1}>Connect</h2><SyncPanel local={local} key={local.state.workspace.id}/></Card></div>
   </div></>;
 }

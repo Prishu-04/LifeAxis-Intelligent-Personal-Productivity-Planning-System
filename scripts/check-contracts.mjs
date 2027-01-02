@@ -13,8 +13,7 @@ const api = readFileSync('API_DOCUMENTATION.md', 'utf8');
 assert.match(api, /\| GET \| \/health \| public \|/);
 const routes = readdirSync('src/app/api/v1', { recursive: true })
   .map(path => path.replaceAll('\\', '/')).filter(path => path.endsWith('route.ts'));
-assert.deepEqual(routes, ['health/route.ts'], 'Update the route contract inventory when adding endpoints');
+assert.deepEqual(routes.sort(), ['[...sync]/route.ts','health/route.ts']);
 assert.match(readFileSync('src/app/api/v1/health/route.ts', 'utf8'), /export function GET\(/);
-assert.deepEqual(readdirSync('supabase/migrations').filter(name => name.endsWith('.sql')), [],
-  'Register migration checks with the first cloud migration');
-console.log(`Verified ${Object.keys(enums).length} enums, GET /api/v1/health and empty migration inventory`);
+assert.deepEqual(readdirSync('supabase/migrations').filter(name => name.endsWith('.sql')), ['202701020001_sync.sql']);
+console.log(`Verified ${Object.keys(enums).length} enums, health and sync routes and migration inventory`);

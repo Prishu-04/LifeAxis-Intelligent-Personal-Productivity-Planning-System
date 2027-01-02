@@ -93,7 +93,7 @@ export function NavigationSheet({panel,close,...props}:Props & {panel:Exclude<Na
         <DestinationLink name="Settings" close={close}/><Trigger name="Notifications" open={props.open}/><Trigger name="Keyboard shortcuts" open={props.open}/></>}
       {panel==='Insights' && <><DestinationLink name="Focus" label="Focus history" close={close}/>
         <DestinationLink name="Study" label="Study progress" close={close}/><DestinationLink name="Goals" label="Goal check-ins" close={close}/></>}
-      {panel==='Connect' && <><div className="notice">External accounts and cloud sync are unavailable. Your planner uses local storage.</div>
+      {panel==='Connect' && <><div className="notice">External integrations are unavailable. Manage optional workspace sync in Settings.</div>
         <DestinationLink name="Settings" label="Settings and data recovery" close={close}/></>}
     </nav>}
   </Sheet>;

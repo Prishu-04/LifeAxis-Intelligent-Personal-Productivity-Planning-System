@@ -64,7 +64,7 @@ it('upgrades a v5 database once without rewriting revisions or pending work',asy
   repo.close();
   const reopened=new Dexie(`lifeaxis-${workspace.id}`);
   await reopened.open();
-  expect(reopened.verno).toBe(6);
+  expect(reopened.verno).toBe(7);
   expect(await reopened.table('outbox').toArray()).toEqual([pending]);
   reopened.close();
 });

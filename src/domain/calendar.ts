@@ -42,7 +42,6 @@ function checkSlot(data:Snapshot,item:Event,others:Event[]) {
 }
 
 export function checkCalendar(before:Snapshot,after:Snapshot,changed:Set<UUID>,confirmed?:UUID) {
-  const zone=after.workspace.timezone;
   for(const old of [...before.records.calendar_blocks,...before.records.recurrence_rules]) {
     if(!changed.has(old.id))continue;
     const direct=confirmed===(('rule_id' in old && old.rule_id)||old.id);
@@ -54,6 +53,10 @@ export function checkCalendar(before:Snapshot,after:Snapshot,changed:Set<UUID>,c
     const kind=after.records.recurrence_rules.find(r=>r.id===ex.rule_id)?.kind;
     if(kind==='actual'||(kind!=='flexible'&&confirmed!==ex.rule_id)) throw Error('Locked series cannot be edited.');
   }
+  checkReservations(after,changed);
+}
+export function checkReservations(after:Snapshot,changed:Set<UUID>){
+  const zone=after.workspace.timezone;
   for(const row of after.records.calendar_blocks) {
     if(!changed.has(row.id)||row.deleted_at) continue;
     const slot=span(row,zone);
