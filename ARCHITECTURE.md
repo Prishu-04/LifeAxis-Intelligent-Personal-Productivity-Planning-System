@@ -263,3 +263,7 @@ Keep Monday through Sunday as 1 through 7 in workspaces and archives. FullCalend
 ### ADR 010 — Browser appearance before workspace load, 2027-01-02
 
 Keep `lifeaxis.theme` compatible with existing light and dark overrides. Missing or unrecognized values follow the operating system. `lifeaxis.motion` can request less motion and cannot override a system request to reduce it. A static head script sets root attributes before rendering. The shell observes system theme changes and stores device choices locally. This also covers onboarding, loading and workspace recovery before IndexedDB opens. No changes to archived workspace settings or synchronization. Use native CSS motion variants because the current dependency set has no Motion package. No runtime font or asset requests to third parties.
+
+### ADR 011 — Section navigation and local Inbox, 2027-01-02
+
+Keep existing URLs canonical. `features/preview/routes.ts` supplies the destination names for navigation, search and static generation. Only `/inbox` adds a page. It uses the existing task list restricted to `inbox` status, with no additional storage. Include it in the public shell precache. Local workspace switching uses the same catalog activation and full reload as Settings. Planner and Workspaces expose links through sheets. Insights points to real local reports and Connect explains availability until later phases add providers. A native link fallback preserves offline navigation. Search opens the selected task editor by record identity and limits displayed matches to 25.

@@ -53,7 +53,7 @@ function Palette({ close, open, tasks, edit }: Pick<Shell, 'open' | 'tasks' | 'e
   const term=query.toLowerCase().trim();
   const pages=destinations.filter(name=>(name==='Today'?'Home Today':name).toLowerCase().includes(term));
   const commands=(['Quick add','Planner','Workspaces','Insights','Connect','Notifications','Keyboard shortcuts'] as const).filter(name=>name.toLowerCase().includes(term));
-  const matches=term?tasks.filter(task=>task.title.toLowerCase().includes(term)).slice(0,25):[];
+  const matches=term?tasks.filter(task=>task.title.toLowerCase().includes(term)):[];
   return <div onKeyDown={event=>{
     if(event.nativeEvent.isComposing) return;
     const items=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input,.result'));
@@ -65,7 +65,8 @@ function Palette({ close, open, tasks, edit }: Pick<Shell, 'open' | 'tasks' | 'e
     {!pages.length && !commands.length && !matches.length && <EmptyState>No matches. Try another search.</EmptyState>}
     {pages.map(name=><RouteLink className="result" key={name} href={`/${name.toLowerCase()}`} onClick={close}>{name==='Today'?'Home · Today':name}<ChevronRight/></RouteLink>)}
     {commands.map(name=><button className="result" key={name} onClick={()=>open(name)}>{name}<Keyboard/></button>)}
-    {matches.map(task=><button className="result" key={task.id} onClick={()=>edit(task)}>{task.title}<small>Task</small></button>)}
+    {matches.slice(0,25).map(task=><button className="result" key={task.id} onClick={()=>edit(task)}>{task.title}<small>Task</small></button>)}
+    {matches.length>25 && <small role="status">Showing 25 of {matches.length} tasks. Refine your search for more specific results.</small>}
   </div>;
 }
 

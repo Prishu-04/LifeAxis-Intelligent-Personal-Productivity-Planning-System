@@ -137,6 +137,11 @@ test('backup validation, new workspace restore and switching to the original',as
   const picker = page.getByLabel('Switch workspace');
   await picker.selectOption({value:await picker.locator('option').filter({hasText:/Original ·/}).getAttribute('value') ?? ''});
   await expect(page.getByText('Original',{exact:true})).toBeVisible();
+  const width=page.viewportSize()!.width;
+  if(width<1024) await page.getByRole('button',{name:width<768?'Workspaces':'Open navigation',exact:true}).click();
+  await page.getByRole('button',{name:'Switch: Original',exact:true}).click();
+  await page.getByRole('button',{name:/^Original \(restored\)/}).click();
+  await expect(page.getByText('Original (restored)',{exact:true})).toBeVisible();
 });
 
 test('offline calendar form, recurrence exceptions, planning review and focus recovery',async ({page,context,viewport})=>{

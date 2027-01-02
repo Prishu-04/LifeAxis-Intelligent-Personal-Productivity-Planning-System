@@ -8,6 +8,10 @@ For implemented surfaces this section supersedes the historical palette, radii a
 
 Use the bundled Inter variable font with system fallback. Body text is 14px, fields 16px, headings 32px or 26px on mobile, section titles 18px and metrics 30–32px with tabular numerals. Use Tailwind spacing steps of 4px and control, card and panel radii of 10, 16 and 20px. Reserve the gradient for the orbit mark and narrow accents. Limit translucent blur to the mobile dock with an opaque fallback.
 
+### Phase 03 shell
+
+At 1280px and above use a 224px sidebar that collapses to an 80px rail. At 1024–1279px show the rail and a labeled drawer trigger. Tablets at 768–1023px use the drawer alone. Below 768px use Home, Planner, Inbox, Workspaces and More in a safe-area dock. Short navigation sheets fit their contents and long ones scroll within 90dvh. Selected destinations use a gradient marker and `aria-current`. Preserve icon names when labels collapse. Use breadcrumbs for nested study and research routes. See the [navigation evidence](docs/phase-reports/phase-03.md).
+
 Reuse `components/ui.tsx` primitives including `Field` for labeled inputs, selects and text areas. Modal dialogs move focus inside, wrap Tab, close with Escape and return focus to the trigger. Use a static skeleton, live status for toasts, and an alert with recovery for workspace failure. CSS motion variants in `globals.css` use 160ms entrances and 180–200ms overlay transitions. Either device or app reduced motion suppresses these effects. Keep essential state visible without motion.
 
 > Visual reference edition. All screenshots are original static UI mockups with synthetic example data, not the implemented application or a real personal schedule. The written specifications and accessibility requirements are authoritative. Open the PNGs at full resolution for detail; retain the relative asset folder when copying these documents.
