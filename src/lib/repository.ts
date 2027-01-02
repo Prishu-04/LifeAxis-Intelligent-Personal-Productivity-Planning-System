@@ -1,5 +1,6 @@
 import Dexie, { liveQuery, type Table } from 'dexie';
 import { z } from 'zod';
+import { breakpoint, defaultDashboard, layoutSchema, type Breakpoint, type Layout } from '../domain/dashboard';
 import { recordsSchema, snapshotSchema, validateLinks, type Snapshot } from '../domain/archive';
 import { entitySchemas, workspaceSchema, type EntityMap, type RecordType, type Workspace } from '../domain/entities';
 import { uuid, type UUID } from '../domain/ids';
@@ -39,6 +40,13 @@ export class LocalRepository implements Repository {
     this.db.version(5).stores({goals:'id,parent_goal_id,domain_id,period,status,due_date',goal_checkins:'id,goal_id,local_date,[goal_id+local_date]',projects:'id,status,domain_id,due_date',
       papers:'id,stage,project_id',literature_items:'id,paper_id,doi',experiments:'id,paper_id,status,run_at',research_assets:'id,paper_id,experiment_id,kind',conference_submissions:'id,paper_id,status,deadline_at,deadline_date',
       research_feedback:'id,paper_id,received_at',opportunities:'id,stage,deadline_at,deadline_date',application_events:'id,opportunity_id,scheduled_at,local_date,kind',entity_links:'id,from_type,from_id,to_type,to_id,[from_type+from_id],[to_type+to_id]'});
+    this.db.version(6).stores({workspaces:'id'}).upgrade(async tx=>{
+      const table=tx.table<Workspace,UUID>('workspaces');
+      const workspace=await table.get(this.workspace_id);
+      if(workspace && !workspace.settings.dashboard_layouts) {
+        await table.update(this.workspace_id,{'settings.dashboard_layouts':defaultDashboard()});
+      }
+    });
     this.revisions = this.db.table('revisions');
     this.workspaces = this.db.table('workspaces');
   }
@@ -49,6 +57,7 @@ export class LocalRepository implements Repository {
 
   async initialize(input: Snapshot) {
     const snapshot = snapshotSchema.parse(input);
+    snapshot.workspace.settings.dashboard_layouts ??= defaultDashboard();
     if (snapshot.workspace.id !== this.workspace_id) throw Error('Workspace mismatch.');
     validateLinks(snapshot);
     await this.db.transaction('rw', this.db.tables, async () => {
@@ -124,6 +133,22 @@ export class LocalRepository implements Repository {
       }
       validateLinks(await this.read());
       return { operation_id: batch.operation_id, revisions };
+    });
+  }
+
+  async saveLayout(screen:Breakpoint, layout:Layout, expected:number) {
+    const key=breakpoint.parse(screen);
+    const rows=layoutSchema.parse(layout);
+    await this.db.transaction('rw',this.workspaces,this.revisions,async()=>{
+      const workspace=await this.workspaces.get(this.workspace_id);
+      const revision=await this.revisions.get(this.workspace_id);
+      if(!workspace || !revision || revision.revision!==expected) throw Error('Workspace changed. Close and reopen Customize to load the latest layout.');
+      const layouts=workspace.settings.dashboard_layouts ?? defaultDashboard();
+      layouts[key]=rows;
+      workspace.settings.dashboard_layouts=layouts;
+      workspace.updated_at=this.clock.now();
+      await this.workspaces.put(workspaceSchema.parse(workspace));
+      await this.revisions.put({id:this.workspace_id,revision:version.parse(expected+1)});
     });
   }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dashboardSchema } from './dashboard';
 import { commonColumns, title } from './schemas/common';
 import { uuid } from './ids';
 import { instant, localDate } from './time';
@@ -21,7 +22,7 @@ export const settingsSchema = z.strictObject({
   quiet_start: time, quiet_end: time, notify_enabled: z.literal(false), journal_search_enabled: z.literal(false),
   ai_enabled: z.literal(false), dashboard_cards: z.array(z.enum(['tasks','schedule','deadlines'])).max(3),
   sync_excluded_types: z.array(z.enum(['journal_entries','finance_accounts','finance_categories','finance_transactions','budgets','trips','workout_plans','workout_sets','workout_sessions'])).max(9),
-  first_run_done: z.literal(true),
+  first_run_done: z.literal(true), dashboard_layouts: dashboardSchema.optional(),
 }).refine(s => s.daily_start < s.daily_end, 'Day end must follow day start.');
 
 export const workspaceSchema = commonColumns.omit({ workspace_id: true }).extend({
