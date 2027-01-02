@@ -259,3 +259,7 @@ Version 1 schedule JSON uses `kind` set to `schedule` and a `schedule` array. CS
 ### ADR 009 — Week start at the calendar boundary, 2027-01-02
 
 Keep Monday through Sunday as 1 through 7 in workspaces and archives. FullCalendar uses 0 for Sunday, so pass `week_start % 7` to its `firstDay` option. This affects display only. Availability weekdays, recurrence expansion and the rolling seven days starting at the selected Daily Targets date retain their existing meaning. See [v2 Phase 01](docs/phase-reports/phase-01.md) for reproduction and recovery evidence.
+
+### ADR 010 — Browser appearance before workspace load, 2027-01-02
+
+Keep `lifeaxis.theme` compatible with existing light and dark overrides. Missing or unrecognized values follow the operating system. `lifeaxis.motion` can request less motion and cannot override a system request to reduce it. A static head script sets root attributes before rendering. The shell observes system theme changes and stores device choices locally. This also covers onboarding, loading and workspace recovery before IndexedDB opens. No changes to archived workspace settings or synchronization. Use native CSS motion variants because the current dependency set has no Motion package. No runtime font or asset requests to third parties.

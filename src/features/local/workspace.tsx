@@ -3,7 +3,7 @@
 import { Suspense, useContext, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, CalendarDays, Clock3, Flag, Inbox, ListChecks, Moon, Plus, Sun } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock3, Flag, Inbox, ListChecks, Plus } from 'lucide-react';
 import { WorkspaceContext } from '../../components/shell';
 import { Button, Card, EmptyState, Field, PageHeader, SectionHeader, StatCard } from '../../components/ui';
 import { daySummary, zoned } from '../../domain/planner';
@@ -46,10 +46,10 @@ function PlannerView({title,detail}:{title:string;detail?:string}){
 }
 
 export function Workspace({ title,detail }: { title: string;detail?:string }) {
-  const { local, current, tasks, edit, light, changeTheme } = useContext(WorkspaceContext)!;
+  const { local, current, tasks, edit, appearance } = useContext(WorkspaceContext)!;
   const { workspace } = local.state;
   const zone = workspace.timezone;
-  if (title==='Settings') return <SettingsPage local={local} theme={<Button variant="secondary" onClick={changeTheme}>{light ? <Moon /> : <Sun />}Switch to {light ? 'dark' : 'light'} mode</Button>} />;
+  if (title==='Settings') return <SettingsPage local={local} theme={appearance} />;
   if (title==='Tasks') return <TaskPage />;
   if (title==='Calendar'||title==='Study'||title==='Study roadmap') return <Suspense fallback={<p role="status">Opening {title}…</p>}><PlannerView title={title} detail={detail}/></Suspense>;
   if (title==='Focus') return <Focus local={local}/>;

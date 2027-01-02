@@ -23,7 +23,7 @@ details { border-top: 1px solid var(--line); padding-top: 4px; }
 .onboard { max-width: 608px; padding: 4vh 24px; }
 .onboard .card { padding: clamp(18px,4vw,32px); }
 .welcome-title { justify-content: space-between; margin-bottom: 16px; }
-.welcome-title b { letter-spacing: -.04em; font-size: 22px; font-weight: 700; }
+.welcome-title .brand { min-height: 44px; padding: 0; }
 .local-mark { color: var(--color-primary); margin-bottom: 14px; font-weight: 600; }
 .onboard h1 + p,.prefs h2 { margin: 6px 0 20px; }
 .onboard form { margin-bottom: 16px; }
@@ -55,10 +55,10 @@ details { border-top: 1px solid var(--line); padding-top: 4px; }
 .fc .fc-event.has-conflict,.fc .has-conflict .fc-event-main { outline: 2px solid var(--color-danger); outline-offset: 1px; }
 .calendar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 14px; color: var(--color-muted); }
 .calendar-legend span { display: flex; align-items: center; gap: 6px; }
-.calendar-legend span::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: var(--color-primary); }
-.calendar-legend span:nth-child(1)::before { background: #818cf8; }
-.calendar-legend span:nth-child(3)::before { background: #fb7185; }
-.calendar-legend span:nth-child(4)::before { background: #34d399; }
+.calendar-legend span::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: var(--event-flexible); }
+.calendar-legend span:nth-child(1)::before { background: var(--event-fixed); }
+.calendar-legend span:nth-child(3)::before { background: var(--event-protected); }
+.calendar-legend span:nth-child(4)::before { background: var(--event-actual); }
 .proposal-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; }
 .proposal-row input { margin-top: 4px; }
 .proposal-row span,.proposal-row small { display: flex; gap: 8px; align-items: center; min-width: 0; flex-wrap: wrap; }

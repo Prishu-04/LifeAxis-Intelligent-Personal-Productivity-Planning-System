@@ -2,6 +2,14 @@
 
 Version 1.1 | Proposed original design | Related: PROJECT_REQUIREMENTS.md, ARCHITECTURE.md, TESTING.md
 
+## Aurora · v2 Phase 02
+
+For implemented surfaces this section supersedes the historical palette, radii and type sizes below. See the [comparison and test evidence](docs/phase-reports/phase-02.md). Keep `src/app/globals.css` as the token source for both CSS and Tailwind. Use `bg-bg` for the canvas, `bg-surface` for cards, `bg-raised` for elevated controls, `text-muted` for supporting copy, `text-primary` for links and `bg-action text-on-action` for primary actions. The independent focus outline is 3px with a 2px offset. Calendar event fills and legend share `--event-*` variables. Domain colors belong to workspace data.
+
+Use the bundled Inter variable font with system fallback. Body text is 14px, fields 16px, headings 32px or 26px on mobile, section titles 18px and metrics 30–32px with tabular numerals. Use Tailwind spacing steps of 4px and control, card and panel radii of 10, 16 and 20px. Reserve the gradient for the orbit mark and narrow accents. Limit translucent blur to the mobile dock with an opaque fallback.
+
+Reuse `components/ui.tsx` primitives including `Field` for labeled inputs, selects and text areas. Modal dialogs move focus inside, wrap Tab, close with Escape and return focus to the trigger. Use a static skeleton, live status for toasts, and an alert with recovery for workspace failure. CSS motion variants in `globals.css` use 160ms entrances and 180–200ms overlay transitions. Either device or app reduced motion suppresses these effects. Keep essential state visible without motion.
+
 > Visual reference edition. All screenshots are original static UI mockups with synthetic example data, not the implemented application or a real personal schedule. The written specifications and accessibility requirements are authoritative. Open the PNGs at full resolution for detail; retain the relative asset folder when copying these documents.
 
 ## 1. Art direction

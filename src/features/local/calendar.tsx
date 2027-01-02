@@ -34,9 +34,10 @@ function initial(zone:string,at:number,allDay=false):Draft {
 }
 function display(e:ReturnType<typeof events>[number]):EventInput {
   const b=e.block;
+  const color = `var(--event-${b.kind})`;
   return {id:e.key,title:b.title,start:b.all_day?b.start_date!:b.start_at!,end:b.all_day?b.end_date!:b.end_at!,allDay:b.all_day,
-    editable:b.kind==='flexible'&&b.status==='planned',backgroundColor:b.kind==='fixed'?'#818cf8':b.kind==='protected'?'#fb7185':b.kind==='actual'?'#34d399':'#2dd4bf',
-    borderColor:b.kind==='fixed'?'#818cf8':b.kind==='protected'?'#fb7185':b.kind==='actual'?'#34d399':'#2dd4bf',extendedProps:{event:e}};
+    editable:b.kind==='flexible'&&b.status==='planned',backgroundColor:color,
+    borderColor:color,textColor:'var(--event-ink)',extendedProps:{event:e}};
 }
 
 export function Calendar({date}:{date?:string}) {

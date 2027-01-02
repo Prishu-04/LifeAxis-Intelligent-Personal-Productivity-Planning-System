@@ -10,6 +10,7 @@ async function onboard(page: import('@playwright/test').Page) {
 }
 
 test('loads a credential-free shell without external requests', async ({ page, baseURL }) => {
+  await page.emulateMedia({colorScheme:'dark'});
   const external: string[] = [];
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -24,7 +25,7 @@ test('loads a credential-free shell without external requests', async ({ page, b
   for (const colorScheme of ['dark', 'light'] as const) {
     if (colorScheme === 'light') await page.getByRole('button', { name: 'Switch to light mode' }).click();
     await expect(page.locator('body')).toHaveCSS('background-color',
-      colorScheme === 'dark' ? 'rgb(16, 20, 28)' : 'rgb(244, 247, 251)');
+      colorScheme === 'dark' ? 'rgb(9, 9, 15)' : 'rgb(246, 247, 251)');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: `test-results/${test.info().project.name}-${colorScheme}.png`, animations: 'disabled', fullPage: (page.viewportSize()?.width ?? 0) >= 768 });
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
@@ -33,6 +34,78 @@ test('loads a credential-free shell without external requests', async ({ page, b
   await page.reload();
   await expect(page.getByRole('button', { name: 'Switch to dark mode' })).toBeVisible();
   expect(external).toEqual([]);
+});
+
+test.describe('Pre-hydration appearance', () => {
+test.use({serviceWorkers:'block'});
+test('appearance follows system changes, persists overrides and applies before hydration', async ({page}) => {
+  await page.emulateMedia({colorScheme:'light', reducedMotion:'no-preference'});
+  await onboard(page);
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-theme','light');
+  await page.emulateMedia({colorScheme:'dark'});
+  await expect(root).toHaveAttribute('data-theme','dark');
+  await page.goto('/settings');
+  const theme = page.getByLabel('Theme on this device');
+  await expect(theme).toHaveValue('system');
+  await theme.selectOption('light');
+  await page.getByLabel('Always reduce motion').check();
+  await page.route('**/*.js*', route => route.abort());
+  await page.reload();
+  await expect(page.getByLabel('Theme on this device')).toHaveCount(0);
+  await expect(root).toHaveAttribute('data-theme','light');
+  await expect(root).toHaveAttribute('data-motion','reduce');
+  await expect(page.locator('body')).toHaveCSS('background-color','rgb(246, 247, 251)');
+  await page.unroute('**/*.js*');
+  await page.reload();
+  await expect(theme).toHaveValue('light');
+  await expect(page.getByLabel('Always reduce motion')).toBeChecked();
+  await page.getByRole('button',{name:'Quick add'}).click();
+  await expect(page.getByRole('dialog')).toHaveCSS('animation-name','none');
+  await page.keyboard.press('Escape');
+  await theme.selectOption('system');
+  await expect(root).toHaveAttribute('data-theme','dark');
+  await page.getByLabel('Always reduce motion').uncheck();
+  await page.getByRole('button',{name:'Quick add'}).click();
+  await expect(page.getByRole('dialog')).toHaveCSS('animation-name','enter');
+});
+});
+
+test('Aurora foregrounds, event labels and controls meet AA contrast thresholds', async ({page}) => {
+  await page.goto('/');
+  await page.getByLabel('Workspace name').waitFor();
+  for (const colorScheme of ['light','dark'] as const) {
+    await page.emulateMedia({colorScheme});
+    await expect(page.locator('html')).toHaveAttribute('data-theme',colorScheme);
+    const failures = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      const failures: string[] = [];
+      function luminance(token:string) {
+        const hex = style.getPropertyValue(`--${token}`).trim();
+        if (!/^#([a-f0-9]{3}|[a-f0-9]{6})$/i.test(hex)) throw Error(`${token}: ${hex}`);
+        const rgb = hex.length===4 ? hex.slice(1).replace(/./g,'$&$&') : hex.slice(1);
+        function channel(i:number) {
+          const c=parseInt(rgb.slice(i,i+2),16)/255;
+          return c<=.04045 ? c/12.92 : ((c+.055)/1.055)**2.4;
+        }
+        return .2126*channel(0)+.7152*channel(2)+.0722*channel(4);
+      }
+      function check(a:string,b:string,min=4.5) {
+        const x=luminance(a), y=luminance(b);
+        const ratio=(Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+        if(ratio<min) failures.push(`${a}/${b} ${ratio}`);
+      }
+      for(const bg of ['color-bg','color-surface','color-raised','rail']) {
+        for(const fg of ['text','muted','primary','secondary','accent','success','danger','info','warning']) check(`color-${fg}`,bg);
+        for(const fg of ['control','color-focus']) check(fg,bg,3);
+      }
+      check('color-action','color-on-action');
+      check('color-primary','color-primary-text');
+      for(const kind of ['fixed','protected','flexible','actual']) check(`event-${kind}`,'event-ink');
+      return failures;
+    });
+    expect(failures).toEqual([]);
+  }
 });
 
 test('navigates with the responsive controls and searches by keyboard', async ({ page, viewport }) => {

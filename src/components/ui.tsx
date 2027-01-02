@@ -9,12 +9,21 @@ type ButtonProps = ComponentProps<'button'> & {
 
 export function Button({ variant = 'primary', loading, disabled, className = '', children, ...props }: ButtonProps) {
   return <button type="button" {...props} className={`btn ${variant} ${className}`} disabled={loading || disabled} aria-busy={loading}>
-    {loading && <LoaderCircle className="animate-spin" />}{children}
+    {loading && <LoaderCircle aria-hidden="true" />}{children}
   </button>;
 }
 
 export function IconButton({ label, ...props }: ButtonProps & { label: string }) {
   return <Button variant="ghost" title={label} aria-label={label} {...props} className={`icon ${props.className ?? ''}`} />;
+}
+
+export function Wordmark() {
+  const id = useId();
+  return <><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true" fill="none">
+    <linearGradient id={id} x1="0" y1="1" x2="1" y2="0"><stop stopColor="var(--color-primary)"/><stop offset="1" stopColor="var(--color-secondary)"/></linearGradient>
+    <g stroke={`url(#${id})`} strokeLinecap="round"><ellipse cx="20" cy="20" rx="19" ry="9" transform="rotate(-35 20 20)" strokeWidth="2.5"/><path d="M11 32 20 5l9 27" strokeWidth="4"/></g>
+    <circle cx="34" cy="9" r="3.5" fill="var(--color-secondary)"/>
+  </svg><span>LifeAxis</span></>;
 }
 
 export function Card({ children, className = '' }: Content & { className?: string }) {
@@ -89,10 +98,10 @@ export function Sheet(props: ModalProps) { return <Dialog {...props} sheet />; }
 export function Toast({ message }: { message: string }) { return <div role="status" className="toast">{message}</div>; }
 export function EmptyState({ children }: Content) { return <div className="py-5 text-muted">{children}</div>; }
 export function ErrorState({ children, retry }: Content & { retry: () => void }) {
-  return <div role="alert"><CircleAlert />{children}<Button onClick={retry}>Try again</Button></div>;
+  return <div className="error-state stack" role="alert"><CircleAlert />{children}<Button onClick={retry}>Try again</Button></div>;
 }
 export function Skeleton({ label }: { label: string }) {
-  return <div role="status" className="h-12 rounded-lg bg-raised animate-pulse"><span className="sr-only">{label}</span></div>;
+  return <div role="status" className="h-12 rounded-lg bg-raised"><span className="sr-only">{label}</span></div>;
 }
 export function Progress({ label, value, total }: { label: string; value: number; total: number }) {
   return total > 0 ? <progress aria-label={label} aria-valuetext={`${value} of ${total}`} max={total} value={value} /> : <span>No data</span>;

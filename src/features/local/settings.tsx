@@ -122,8 +122,8 @@ function Preferences({ local }: { local?: Local }) {
   </form>;
 }
 
-export function Onboarding({ theme }: { theme: React.ReactNode }) {
-  return <main className="onboard"><div className="welcome-title"><b>LifeAxis</b>{theme}</div>
+export function Onboarding({ theme, brand }: { theme: React.ReactNode; brand: React.ReactNode }) {
+  return <main className="onboard"><div className="welcome-title"><div className="brand">{brand}</div>{theme}</div>
     <Card><div className="local-mark"><Database /> Local workspace</div><h1>Set up your workspace</h1>
       <p>Start with an empty planner. No account needed.</p>
       <Preferences /><DataTools />

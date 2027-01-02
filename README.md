@@ -8,6 +8,8 @@ LifeAxis is a local-first Progressive Web App (PWA) for daily planning, academic
 
 > **Project status** — The original phases 00–05 and [planner imports](PLANNER_IMPORT.md) are the starting point for LifeAxis One v2. See the [v2 Phase 01 audit and test evidence](docs/phase-reports/phase-01.md) for implemented features, gaps and release status.
 
+The [Phase 02 Aurora update](docs/phase-reports/phase-02.md) follows your device theme by default. Use the sun or moon button for a quick override. In **Settings → Appearance**, choose the system, light or dark theme and optionally enable **Always reduce motion**. These preferences apply to this browser across local workspaces.
+
 ---
 
 ## Table of Contents

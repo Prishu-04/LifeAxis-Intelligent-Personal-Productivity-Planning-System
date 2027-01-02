@@ -11,7 +11,7 @@ import { type Local, DataTools, Onboarding } from '@/features/local/settings';
 import { TaskEditor } from '@/features/local/tasks';
 import type { Task } from '@/domain/entities';
 import type { Instant } from '@/domain/time';
-import { Button, Dialog, EmptyState, Field, IconButton, Sheet, Table, Toast } from './ui';
+import { Button, Dialog, EmptyState, ErrorState, Field, IconButton, Sheet, Skeleton, Table, Toast, Wordmark } from './ui';
 
 const icons: Record<string, LucideIcon> = {
   Today: LayoutDashboard, Tasks: SquareCheckBig, Calendar: CalendarDays, Focus: Timer, Goals: Target,
@@ -27,6 +27,7 @@ type Shell = {
   open: (panel: Panel) => void;
   light: boolean;
   changeTheme: () => void;
+  appearance: ReactNode;
 };
 export const WorkspaceContext = createContext<Shell | null>(null);
 
@@ -49,9 +50,7 @@ function Navigation({ close }: { close?: () => void }) {
 
 function Brand() {
   return <Link className="brand" href="/today" aria-label="LifeAxis home">
-    <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true" fill="currentColor">
-      <path d="M1 29 16 4q2-3 4 0l3 5-12 20zM15 29l10-17 10 17h-8l-2-4-2.5 4z" />
-    </svg><span>LifeAxis</span>
+    <Wordmark />
   </Link>;
 }
 function Sidebar({ open }: Pick<Shell, 'open'>) {
@@ -102,6 +101,8 @@ function Palette({ close, open, tasks }: Pick<Shell, 'open' | 'tasks'> & { close
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [light, setLight] = useState(false);
+  const [preference, setPreference] = useState('system');
+  const [reduced, setReduced] = useState(false);
   const [local, setLocal] = useState<Local | null>();
   const [current, tick] = useState<Instant>();
   const [failure, setFailure] = useState('');
@@ -134,7 +135,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     return () => { disposed=true; cleanup?.(); clearInterval(timer); window.removeEventListener('focus',refresh); };
   },[]);
-  useEffect(() => { setLight(document.documentElement.dataset.theme === 'light'); }, []);
+  useEffect(() => {
+    const root = document.documentElement.dataset;
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    function sync() {
+      if (root.preference === 'system') root.theme = media.matches ? 'dark' : 'light';
+      setLight(root.theme === 'light');
+      setPreference(root.preference ?? 'system');
+      setReduced(root.motion === 'reduce');
+    }
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
   useEffect(() => {
     const timeout = setTimeout(() => notify(''), 3500);
     return () => clearTimeout(timeout);
@@ -151,19 +164,31 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   }, [panel]);
-  function changeTheme() {
-    const next = light ? 'dark' : 'light';
-    setLight(!light);
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem('lifeaxis.theme', next); }
-    catch { notify('Theme changed for this tab only. Device storage is unavailable.'); }
+  function saveAppearance(key: 'theme' | 'motion', value: string) {
+    const root = document.documentElement.dataset;
+    if (key === 'theme') {
+      root.preference = value;
+      root.theme = value === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : value;
+      setPreference(value);
+      setLight(root.theme === 'light');
+    } else {
+      root.motion = value;
+      setReduced(value === 'reduce');
+    }
+    try { localStorage.setItem(`lifeaxis.${key}`, value); }
+    catch { notify('Appearance changed for this tab only. Device storage is unavailable.'); }
   }
-  if (failure) return <main className="stack onboard"><h1>Workspace unavailable</h1><p role="alert">{failure}</p><Button onClick={() => location.reload()}>Retry opening workspace</Button><DataTools /></main>;
-  if (local === undefined || !current) return <main role="status">Opening LifeAxis…</main>;
-  if (!local) return <><Onboarding theme={<IconButton label="Change theme" onClick={changeTheme}>{light ? <Moon /> : <Sun />}</IconButton>} /><Toast message={message} /></>;
+  const changeTheme = () => saveAppearance('theme', light ? 'dark' : 'light');
+  const appearance = <><Field kind="select" label="Theme on this device" value={preference} onChange={e => saveAppearance('theme', e.target.value)}>
+    <option value="system">Use system setting</option><option value="light">Light</option><option value="dark">Dark</option>
+  </Field><label className="inline-row min-h-11"><input type="checkbox" checked={reduced} onChange={e => saveAppearance('motion', e.target.checked ? 'reduce' : 'system')} />Always reduce motion</label>
+  <small>Your device’s reduced motion setting also applies.</small></>;
+  if (failure) return <main className="stack onboard"><h1>Workspace unavailable</h1><ErrorState retry={() => location.reload()}>{failure}</ErrorState><DataTools /></main>;
+  if (local === undefined || !current) return <main><Skeleton label="Opening LifeAxis…" /></main>;
+  if (!local) return <><Onboarding brand={<Wordmark />} theme={<IconButton label="Change theme" onClick={changeTheme}>{light ? <Moon /> : <Sun />}</IconButton>} /><Toast message={message} /></>;
   const tasks = local.state.records.tasks.filter(t => !t.deleted_at);
   function edit(task?: Task,rank?: number) { setDraft({task,rank}); open('Quick add'); }
-  return <WorkspaceContext.Provider value={{ tasks, local, current, edit, open, light, changeTheme }}>
+  return <WorkspaceContext.Provider value={{ tasks, local, current, edit, open, light, changeTheme, appearance }}>
     <a className="skip" href="#main">Skip to content</a>
     <div className={`shell ${collapsed ? 'compact' : ''}`}>
       <Sidebar open={open} />
