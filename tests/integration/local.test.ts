@@ -5,7 +5,8 @@ import { LocalRepository } from '../../src/lib/repository';
 import { backup, initialWorkspace, newId, restore, writeTask } from '../../src/features/local/service';
 import { blankTask, dateAt, daySummary, parseQuickAdd } from '../../src/domain/planner';
 import { localDate, instant } from '../../src/domain/time';
-import { previewRestore } from '../../src/domain/archive';
+import { exportBackup, previewRestore } from '../../src/domain/archive';
+import { defaultDashboard, moveWidget } from '../../src/domain/dashboard';
 import { clock } from '../fixtures/synthetic';
 import { commitImport, previewImport } from '../../src/features/local/import';
 import { checksum, parseStudySource } from '../../src/domain/study-import';
@@ -20,6 +21,31 @@ async function setup() {
 const create = (fields: TaskFields) => ({ entity_type: 'tasks' as const, record_id: newId(), expected_local_revision: 0,
   base_version: 0 as const, action: 'create' as const, fields });
 const today = localDate.parse('2027-01-01');
+
+it('restores an older v4 archive before adding layout defaults, then round trips custom layouts',async()=>{
+  const legacy=initialWorkspace();
+  delete legacy.workspace.settings.dashboard_layouts;
+  const json=await exportBackup(legacy,newId(),clock.now());
+  expect(json).not.toContain('dashboard_layouts');
+  const repo=new LocalRepository(await restore(json),clock);
+  const before=await repo.snapshot();
+  const defaults=defaultDashboard();
+  expect(before.workspace.settings.dashboard_layouts).toEqual(defaults);
+  const custom=moveWidget(defaults.desktop,0,3);
+  custom[0]={...custom[0]!,size:'wide'};
+  const revision=before.revisions[repo.workspace_id]!;
+  await repo.saveLayout('desktop',custom,revision);
+  await expect(repo.saveLayout('mobile',defaults.mobile,revision)).rejects.toThrow(/changed/);
+  for(const invalid of [custom.slice(1),custom.map(()=>custom[0]!),custom.map(r=>({...r,hidden:true}))]) {
+    await expect(repo.saveLayout('desktop',invalid,revision+1)).rejects.toThrow();
+  }
+  const after=await repo.snapshot();
+  expect(after.records).toEqual(before.records);
+  expect(after.revisions).toEqual({...before.revisions,[repo.workspace_id]:revision+1});
+  const copy=new LocalRepository(await restore(await backup(repo)),clock);
+  expect((await copy.snapshot()).workspace.settings.dashboard_layouts).toEqual({...defaults,desktop:custom});
+  repo.close();copy.close();
+});
 
 it('preserves a synthetic pre-upgrade workspace, imported links and trash through v4 restore', async () => {
   const data = initialWorkspace();
@@ -118,6 +144,7 @@ it('adds the v2 provenance stores without replacing the v1 workspace, tasks or p
   const repo = new LocalRepository(workspace.id,clock);
   const snapshot = await repo.snapshot();
   expect(snapshot.records.import_runs).toEqual([]);
+  expect(snapshot.workspace.settings.dashboard_layouts).toEqual(defaultDashboard());
   expect(snapshot.records.tasks[0]?.title).toBe('Earlier version');
   expect(snapshot.revisions[id]).toBe(2);
   repo.close();

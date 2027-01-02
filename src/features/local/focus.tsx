@@ -1,6 +1,7 @@
 'use client';
 import { useEffect,useState } from 'react';
 import { Timer } from 'lucide-react';
+import { RouteLink } from '../../components/navigation';
 import { Button,Card,Field,PageHeader } from '../../components/ui';
 import { elapsed,transition,type Session } from '../../domain/focus';
 import { uuid } from '../../domain/ids';
@@ -62,7 +63,7 @@ export function Focus({local,compact=false}:{local:Local;compact?:boolean}) {
         <Field label="Study topic" kind="select" value={topic} onChange={e=>study(e.target.value)}><option value="">{records.study_topics.length?'No topic':'No topics available'}</option>{records.study_topics.filter(t=>!t.deleted_at).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</Field>
         <Button type="submit" loading={busy}>Start focus</Button></form>}
     {error&&<p role="alert">{error}</p>}</Card>;
-  if(compact) return card;
+  if(compact) return <div className="widget-tool">{card}<RouteLink href="/focus">Session history</RouteLink></div>;
   return <><PageHeader title="Focus"/><div className="panels prefs">{card}<Card className="stack"><h2>Session history</h2>
     {!sessions.some(s=>s.ended_at)&&<p>No finished sessions.</p>}
     {sessions.filter(s=>s.ended_at).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).map(s=><div className="notice" key={s.id}><b>{title(s)}</b><p>{new Date(s.started_at).toLocaleString(workspace.locale,{timeZone:workspace.timezone})} · {duration(elapsed(s,at))} focused</p></div>)}

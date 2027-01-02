@@ -4,6 +4,7 @@ import { AppShell } from '@/components/shell';
 import './globals.css';
 import './workspace.css';
 import './local.css';
+import './dashboard.css';
 
 export const metadata = { title: 'LifeAxis', manifest: '/manifest.webmanifest', icons: { icon: '/lifeaxis-192.png', apple: '/lifeaxis-192.png' }, robots: { index: false, follow: false } };
 

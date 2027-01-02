@@ -2,6 +2,7 @@
 import { useContext,useMemo,useState } from 'react';
 import { ArrowRight,CalendarRange,RefreshCw } from 'lucide-react';
 import { WorkspaceContext } from '../../components/shell';
+import { RouteLink } from '../../components/navigation';
 import { Button,Card,Dialog,Field,PageHeader,SectionHeader } from '../../components/ui';
 import { dateAt } from '../../domain/planner';
 import { proposal,applyPlan } from './planning';
@@ -52,7 +53,7 @@ export function Scheduler({compact=false}:{compact?:boolean}) {
     <details><summary>Today's planning check-in</summary><Checkin local={local} current={current} existing={start}/></details>
   </Card>;
   if(review) return <Review local={local} current={current} days={days} close={()=>setReview(false)}/>;
-  return compact?card:<><PageHeader title="Planning"/><div className="max-w-2xl">{card}</div></>;
+  return compact?<div className="widget-tool">{card}<RouteLink href="/planning">Open Planning</RouteLink></div>:<><PageHeader title="Planning"/><div className="max-w-2xl">{card}</div></>;
 }
 function Checkin({local,current,existing}:{local:Local;current:Instant;existing?:Local['state']['records']['planner_checkins'][number]}) {
   const [energy,setEnergy]=useState(existing?.energy??'normal'),[mode,setMode]=useState(existing?.mode??local.state.workspace.settings.mode),[capacity,setCapacity]=useState<number|''>(existing?.capacity_min??''),[error,fail]=useState('');
