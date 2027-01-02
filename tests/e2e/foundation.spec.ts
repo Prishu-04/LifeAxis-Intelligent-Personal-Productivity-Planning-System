@@ -45,6 +45,7 @@ test('calendar follows onboarding and persisted week-start changes', async ({pag
     await page.goto('/settings');
     await expect(page.getByLabel('Week starts')).toHaveValue(value);
     await page.goto('/calendar?date=2027-01-06');
+    await page.locator('.fc-timeGridWeek-button').click();
     const first = page.locator('.fc-col-header-cell').first();
     await expect.soft(first,`week should start on ${weekday}`).toHaveClass(new RegExp(`fc-day-${weekday}`));
     await page.locator('.fc-dayGridMonth-button').click();

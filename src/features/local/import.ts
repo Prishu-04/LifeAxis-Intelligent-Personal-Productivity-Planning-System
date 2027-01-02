@@ -8,13 +8,18 @@ import { columns,newId,now } from './service';
 import { Temporal } from '@js-temporal/polyfill';
 import { blankTask,deadline } from '../../domain/planner';
 import { instant } from '../../domain/time';
-import { events,reserves } from '../../domain/recurrence';
+import { dayOf,events } from '../../domain/recurrence';
+import { windows } from '../../domain/schedule';
 import type { WritableFields } from '../../domain/entities';
 import type { LocalDate } from '../../domain/time';
 
 export function timedWork(state:State,title:string,id:UUID,start:string,end:string):WritableFields<'calendar_blocks'>{
   if(Date.parse(start)>=Date.parse(end))throw Error('End time must follow start time.');
-  if(events(state,Date.parse(start),Date.parse(end)).some(e=>reserves(e.block)&&e.start<Date.parse(end)&&e.end>Date.parse(start)))throw Error(`Calendar conflict for ${title}. Choose another time.`);
+  const zone=state.workspace.timezone;
+  if(events(state,Date.parse(start),Date.parse(end)).length)throw Error(`Calendar conflict for ${title}. Choose another time.`);
+  for(let day=dayOf(Date.parse(start),zone);day.toZonedDateTime(zone).epochMilliseconds<Date.parse(end);day=day.add({days:1})){
+    if(windows(state,day).protectedTime.some(w=>w.start<Date.parse(end)&&w.end>Date.parse(start))) throw Error('Calendar conflict with protected time. Choose another slot.');
+  }
   return {title,task_id:id,start_at:instant.parse(start),end_at:instant.parse(end),all_day:false,start_date:null,end_date:null,kind:'flexible',status:'planned',timezone:state.workspace.timezone,domain_id:null,course_id:null,rule_id:null,occurrence_key:null,energy_demand:'normal',notes:null};
 }
 
@@ -26,7 +31,6 @@ export function addWork(repo:LocalRepository,input:{title:string;date:LocalDate;
     const ops:Mutation[]=[{...task,action:'create',base_version:0,fields:{...blankTask(input.title),tags,status:'todo',due_date:input.date,description:input.notes||null,estimated_min:input.minutes}}];
       if(start){
         const end=Temporal.Instant.from(start).add({minutes:input.minutes}).toString();
-        if(events(s,Date.parse(start),Date.parse(end)).length || windows(s,Temporal.PlainDate.from(input.date)).protectedTime.some(w=>w.start<Date.parse(end)&&w.end>Date.parse(start))) throw Error('This overlaps an event or protected time. Choose another slot.');
       ops.push({...base(s,'calendar_blocks'),action:'create',base_version:0,fields:timedWork(s,input.title,task.record_id,start,end)});
     }
     return batch(s,ops);

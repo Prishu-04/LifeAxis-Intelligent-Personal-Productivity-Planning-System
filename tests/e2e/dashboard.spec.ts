@@ -10,6 +10,7 @@ test('Today reflects scheduled work, task completion, check-ins, planning and fo
   const capacity=page.locator('[data-widget=availability] strong');
   await expect(capacity).toHaveText('8h 30m');
   await page.goto('/calendar');
+  await button('Daily targets').click();
   await button('Add work').click();
   await page.getByLabel('Work title').fill('Synthetic design review');
   await page.getByLabel('Start time (optional)').fill('12:00');

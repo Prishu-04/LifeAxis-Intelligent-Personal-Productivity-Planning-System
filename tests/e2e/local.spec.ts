@@ -30,12 +30,14 @@ test('a project idea can be scheduled from the library without starting a projec
   await page.getByRole('button',{name:'Save work'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto('/calendar');
+  await page.getByRole('button',{name:'Daily targets'}).click();
   await expect(page.getByRole('checkbox',{name:/Synthetic idea/})).toBeVisible();
 });
 
 test('daily plan import, completion and timed extra work survive reload',async({page})=>{
   await onboard(page);
   await page.goto('/calendar');
+  await page.getByRole('button',{name:'Daily targets'}).click();
   await page.getByText('Import schedule or roadmap').click();
   const date=await page.getByLabel('Jump to date').inputValue();
   await page.getByLabel('Study or university source file').setInputFiles({name:'schedule.csv',mimeType:'text/csv',buffer:Buffer.from(`title,date,category,duration_min\nReview sample,${date},Lab,30`)});
@@ -49,6 +51,7 @@ test('daily plan import, completion and timed extra work survive reload',async({
   await page.getByRole('button',{name:'Save work'}).click();
   await expect(page.locator('.daily-scroll').getByText('Booked')).toBeVisible();
   await page.reload();
+  await page.getByRole('button',{name:'Daily targets'}).click();
   await expect(page.getByLabel('Review sample')).toBeChecked();
   await expect(page.locator('.fc-event').filter({hasText:'Extra practice'})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -155,6 +158,7 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await page.getByRole('link',{name:'Calendar',exact:true}).last().click();
   await expect(page).toHaveURL(/\/calendar$/);
   await page.locator('.fc-dayGridMonth-button').click();
+  await page.getByLabel('Calendar date').fill('2027-01-05');
   await page.getByRole('button',{name:'Add event'}).click();
   await page.getByLabel('Event title').fill('Protected seminar');
   await page.getByLabel('Kind').selectOption('fixed');
@@ -167,6 +171,7 @@ test('offline calendar form, recurrence exceptions, planning review and focus re
   await page.getByRole('button',{name:'Add event'}).click();
   await page.getByLabel('Event title').fill('Daily series');
   await page.getByLabel('All day (end date exclusive)').check();
+  await page.getByLabel('Start',{exact:true}).fill('2027-01-06');
   await page.getByLabel('Recurrence rule (RFC 5545 subset)').fill('FREQ=DAILY;COUNT=3');
   await page.getByRole('button',{name:'Save event'}).click();
   const series=page.locator('.fc-event').filter({hasText:'Daily series'});
