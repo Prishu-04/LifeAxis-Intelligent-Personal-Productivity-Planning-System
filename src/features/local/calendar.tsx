@@ -118,7 +118,10 @@ export function Calendar({date}:{date?:string}) {
         selectable selectMirror editable droppable slotDuration="00:15:00" slotLabelInterval="01:00:00" snapDuration="00:15:00" eventLongPressDelay={350} events={input}
         viewDidMount={({el})=>{
           for(const region of el.querySelectorAll<HTMLElement>('.fc-scroller-liquid-absolute,.fc-multimonth')){
-            region.tabIndex=0;region.setAttribute('role','region');region.setAttribute('aria-label','Calendar dates and times');
+            // Keep the calendar's row hierarchy intact when the grid has no events.
+            const target=region.querySelector<HTMLElement>('[role="row"]')??region;
+            target.tabIndex=0;
+            target.title='Calendar dates and times';
           }
         }}
         datesSet={a=>update({start:a.start.getTime(),end:a.end.getTime()})}

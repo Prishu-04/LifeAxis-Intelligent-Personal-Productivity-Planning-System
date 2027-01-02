@@ -57,7 +57,8 @@ details { border-top: 1px solid var(--line); padding-top: 4px; }
 .cal-views button:hover { text-decoration:underline; }
 .cal-scroll { overflow-x:auto; }
 .cal-scroll:has(.fc-timeGridWeek-view) .fc { min-width:760px; }
-.cal-scroll .fc-timeGridWeek-view :is(.fc-timegrid-slot-label,.fc-timegrid-axis) { position:relative; transform:translateX(var(--axis-offset,0)); background:var(--color-surface); z-index:6; }
+.cal-scroll .fc-timeGridWeek-view :is(.fc-timegrid-slot-label,.fc-timegrid-axis:not(.fc-timegrid-col)) { position:relative; transform:translateX(var(--axis-offset,0)); background:var(--color-surface); z-index:6; }
+.cal-scroll .fc-timeGridWeek-view .fc-timegrid-slots { z-index:auto; }
 .cal-event { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; line-height:1.4; }
 .cal-event b { color:inherit; }
 .cal-event svg { display:inline; width:12px; height:12px; margin-right:3px; }

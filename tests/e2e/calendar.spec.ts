@@ -2,7 +2,7 @@ import { expect,test,type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 const button=(p:Page,name:string)=>p.getByRole('button',{name,exact:true});
-async function setup(page:Page){
+async function setup(page:Page,scanEmpty=false){
   await page.clock.setFixedTime(new Date('2027-01-05T04:00:00Z'));
   await page.goto('/');
   await page.getByLabel('Workspace name').fill('Synthetic planner');
@@ -10,6 +10,10 @@ async function setup(page:Page){
   await expect(button(page,'Customize')).toBeVisible();
   await page.goto('/calendar');
   await expect(page.locator('.fc-timegrid-slot').first()).toBeAttached();
+  if(scanEmpty){
+    const empty=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+    expect(empty.violations.map(v=>[v.id,v.nodes[0]?.target])).toEqual([]);
+  }
   await button(page,'Quick event').click();
   await page.getByLabel('Quick event',{exact:true}).fill('Design review tomorrow at 10:00 for 60 min');
   await button(page,'Review event').click();
@@ -24,7 +28,7 @@ async function setup(page:Page){
 }
 
 test('calendar keyboard and touch equivalents, preview, undo and persisted filters',async({page,hasTouch},info)=>{
-  const event=await setup(page);
+  const event=await setup(page,true);
   await page.screenshot({path:info.outputPath('week.png')});
   if(hasTouch) await event.tap(); else {await event.focus();await page.keyboard.press('Enter');}
   const start=page.getByLabel('Start',{exact:true}),end=page.getByLabel('End (exclusive for all-day)');
@@ -54,7 +58,9 @@ test('calendar keyboard and touch equivalents, preview, undo and persisted filte
   await expect(page.locator('.cal-agenda button')).toHaveCount(1);
   await button(page,'Day').click();
   await expect(event).toHaveCount(1);
-  await expect(page.locator('.fc-scroller-liquid-absolute').first()).toHaveAttribute('tabindex','0');
+  const row=page.locator('.fc-scroller-liquid-absolute [role="row"][tabindex="0"]').first();
+  await row.focus();
+  await expect(row).toBeFocused();
   const scan=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
   expect(scan.violations.map(v=>[v.id,v.nodes[0]?.target])).toEqual([]);
   await page.screenshot({path:info.outputPath('day.png')});
