@@ -171,6 +171,7 @@ export function Calendar({date}:{date?:string}) {
       setDraft({...initial(zone,Date.parse(current)),title:t.title,task:t.id,start:start.toString({smallestUnit:'minute'}),end:start.add({minutes:t.estimated_min??30}).toString({smallestUnit:'minute'})});fail('');
     }}/>
     <Card className="calendar-card"><FullCalendar initialDate={localDate.safeParse(date).data} plugins={[dayGridPlugin,timeGridPlugin,multiMonthPlugin,interactionPlugin,luxonPlugin]} initialView="timeGridWeek" timeZone={zone}
+      firstDay={state.workspace.week_start % 7}
       headerToolbar={{left:'prev,next today',center:'title',right:'timeGridDay,timeGridWeek,dayGridMonth,multiMonthYear'}} selectable selectMirror editable eventStartEditable eventDurationEditable
       slotMinTime={`${state.workspace.settings.daily_start}:00`} slotMaxTime={`${state.workspace.settings.daily_end}:00`} events={input}
       datesSet={arg=>setWindow({start:arg.start.getTime(),end:arg.end.getTime()})} select={select}

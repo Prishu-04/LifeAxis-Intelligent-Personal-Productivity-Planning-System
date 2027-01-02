@@ -1,6 +1,8 @@
 # LifeAxis — Deployment, Operations & Release Runbook
 
-Version 1.1 | Vercel selected as hosting platform | Proposed runbook, not a live deployment | Related: ARCHITECTURE.md, SECURITY.md, TESTING.md
+Version 1.1 | [Existing Vercel production site](https://life-axis-intelligent-personal-prod.vercel.app/) | Related: ARCHITECTURE.md, SECURITY.md, TESTING.md
+
+The [v2 baseline report](docs/phase-reports/phase-01.md) records the verified production revision. This runbook also describes future cloud and release procedures. Hosting alone provides no backup or sync of local workspaces.
 
 ## 1. Deployment strategy — Vercel
 

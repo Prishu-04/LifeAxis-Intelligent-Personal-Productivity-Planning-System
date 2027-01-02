@@ -7,6 +7,8 @@ import { blankTask, dateAt, daySummary, parseQuickAdd } from '../../src/domain/p
 import { localDate, instant } from '../../src/domain/time';
 import { previewRestore } from '../../src/domain/archive';
 import { clock } from '../fixtures/synthetic';
+import { commitImport, previewImport } from '../../src/features/local/import';
+import { checksum, parseStudySource } from '../../src/domain/study-import';
 import type { TaskFields } from '../../src/domain/entities';
 
 async function setup() {
@@ -18,6 +20,40 @@ async function setup() {
 const create = (fields: TaskFields) => ({ entity_type: 'tasks' as const, record_id: newId(), expected_local_revision: 0,
   base_version: 0 as const, action: 'create' as const, fields });
 const today = localDate.parse('2027-01-01');
+
+it('preserves a synthetic pre-upgrade workspace, imported links and trash through v4 restore', async () => {
+  const data = initialWorkspace();
+  data.workspace.week_start = 7;
+  data.workspace.name = 'Synthetic upgrade fixture';
+  const repo = new LocalRepository(data.workspace.id,clock);
+  const csv = 'title,date,start_time,end_time,source_key\nSynthetic review,2027-01-06,10:00,10:30,fixture-1';
+  const hash = await checksum(csv);
+  const preview = (store:LocalRepository) => previewImport(store,'fixture.csv',hash,parseStudySource('fixture.csv',csv));
+  let copy:LocalRepository|undefined;
+  try {
+    await repo.initialize(data);
+    await commitImport(repo,await preview(repo));
+    await writeTask(repo,await repo.snapshot(),undefined,blankTask('Synthetic trash'));
+    const state = await repo.snapshot();
+    const trash = state.records.tasks.find(t=>t.title==='Synthetic trash')!;
+    await writeTask(repo,state,trash,'delete');
+    const before = await repo.snapshot();
+    const json = await backup(repo);
+    const archive = await previewRestore(json);
+    expect(archive.schemaVersion).toBe(4);
+    expect(archive.records).toEqual(before.records);
+    copy = new LocalRepository(await restore(json),clock);
+    const restored = await copy.snapshot();
+    expect(restored.workspace.week_start).toBe(7);
+    expect(restored.workspace.id).not.toBe(before.workspace.id);
+    const block = before.records.calendar_blocks[0]!;
+    expect(restored.records.calendar_blocks).toEqual([{...block,workspace_id:copy.workspace_id}]);
+    expect(restored.records.tasks.find(t=>t.id===block.task_id)?.title).toBe('Synthetic review');
+    expect(restored.records.tasks.find(t=>t.id===trash.id)?.deleted_at).toBeTruthy();
+    expect((await preview(copy)).duplicates).toBe(1);
+    expect(await repo.snapshot()).toEqual(before);
+  } finally {copy?.close();repo.close();}
+});
 
 it('rolls back prior writes, operation and revisions after a conflicting rank', async () => {
   const repo = await setup();

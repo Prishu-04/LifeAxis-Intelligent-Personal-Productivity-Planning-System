@@ -4,9 +4,9 @@
 
 *Plan smarter. Progress with purpose.*
 
-LifeAxis is a proposed local-first Progressive Web App (PWA) that brings daily planning, academic learning, research, career development and personal goals into a single workspace. It is designed to help users build realistic schedules, protect important commitments and measure meaningful progress—not merely check off tasks.
+LifeAxis is a local-first Progressive Web App (PWA) for daily planning, academic learning, research, career development and personal goals.
 
-> **Project status** — Phase 05 adds local goals and measured check-ins, project boards, research records and career opportunities to the offline workspace. References remain local links; no application is submitted and no research outcome is inferred.
+> **Project status** — The original phases 00–05 and [planner imports](PLANNER_IMPORT.md) are the starting point for LifeAxis One v2. See the [v2 Phase 01 audit and test evidence](docs/phase-reports/phase-01.md) for implemented features, gaps and release status.
 
 ---
 
@@ -30,7 +30,7 @@ LifeAxis is a proposed local-first Progressive Web App (PWA) that brings daily p
 
 Managing study, research, projects, deadlines, interviews, fitness and personal commitments across disconnected tools can create unrealistic plans and fragmented progress records.
 
-LifeAxis aims to solve this through a unified, adaptive planning environment. The application starts with a private local workspace and supports optional authenticated cloud synchronization. Its core scheduler uses deterministic, constraint-aware logic; an optional AI assistant can help draft tasks and reflect on progress, but is not required to use the planner.
+LifeAxis starts with a private browser workspace and uses a deterministic scheduler. Authenticated cloud synchronization, provider integrations and AI assistance are planned.
 
 The original 2027 personal-planner specification is the starting point. The product is designed to remain usable beyond 2027, with configurable goals, learning roadmaps and planning periods.
 
@@ -288,9 +288,7 @@ Local-first does not imply end-to-end encryption. The above controls are design 
 
 ## Deployment
 
-The project is intended to support a private local-first PWA and, optionally, a hosted Next.js application on Vercel with Supabase for cloud synchronization. Hosting, external service configuration and personal-data upload require the owner's approval.
-
-No live demo or deployed URL is available at the specification stage.
+[Open LifeAxis on Vercel](https://life-axis-intelligent-personal-prod.vercel.app/). Vercel Authentication may require sign-in. The hosted app stores your records in IndexedDB for that browser profile and origin. Localhost, preview domains and production have separate storage. Use **Settings → Export JSON** before changing browsers or origins. Keep the unencrypted file private and restore it as a new workspace. See the [deployment runbook](DEPLOYMENT.md).
 
 ## Contributing and License
 
