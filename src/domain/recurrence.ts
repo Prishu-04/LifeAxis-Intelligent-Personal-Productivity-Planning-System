@@ -58,10 +58,13 @@ export function events(data: Snapshot, start: number, end: number): Event[] {
   const zone = data.workspace.timezone;
   const items: Event[] = [];
   const exceptions = new Map(data.records.recurrence_exceptions.filter(r=>!r.deleted_at).map(r=>[`${r.rule_id}/${r.occurrence_key}`,r]));
+  const rules=new Map(data.records.recurrence_rules.filter(r=>!r.deleted_at).map(r=>[r.id,r]));
   for (const row of data.records.calendar_blocks) {
-    if (row.deleted_at || row.status==='cancelled' || row.rule_id) continue;
+    if (row.deleted_at || row.status==='cancelled') continue;
+    const series=row.rule_id?rules.get(row.rule_id):undefined;
+    if(row.rule_id && (!series || exceptions.get(`${row.rule_id}/${row.occurrence_key}`)?.replacement_block_id!==row.id)) continue;
     const slot = span(row,zone);
-    if (overlaps(slot,{start,end})) items.push({...slot,key:row.id,block:row,row});
+    if (overlaps(slot,{start,end})) items.push({...slot,key:row.id,block:row,row,series});
   }
   let budget = 250000;
   for (const series of data.records.recurrence_rules) {
@@ -87,12 +90,7 @@ export function events(data: Snapshot, start: number, end: number): Event[] {
       count++;
       const id = `${series.id}/${key}`;
       const exception=exceptions.get(id);
-      if(exception?.action==='skip') continue;
-      if(exception?.action==='replace') {
-        const row=data.records.calendar_blocks.find(b=>b.id===exception.replacement_block_id&&!b.deleted_at);
-        if(row) {const slot=span(row,zone);if(overlaps(slot,{start,end})) items.push({...slot,key:row.id,block:row,row});}
-        continue;
-      }
+      if(exception) continue;
       const from = actual.epochMilliseconds;
       let to:number;
       if(clock) {
@@ -106,7 +104,7 @@ export function events(data: Snapshot, start: number, end: number): Event[] {
       items.push({key:id,series,start:from,end:to,block:{ title:series.title,kind:series.kind,status:'planned',timezone:series.timezone,
         rule_id:series.id,occurrence_key:key,all_day:!clock,start_at:clock?iso(from):null,end_at:clock?iso(to):null,
         start_date:clock?null:key,end_date:clock?null:localDate.parse(dayOf(to,tz).toString()),task_id:series.task_id,
-        domain_id:series.domain_id,course_id:null,notes:null,energy_demand:'normal' }});
+        domain_id:series.domain_id,course_id:series.course_id,notes:null,energy_demand:'normal' }});
     }
   }
   return items.sort((a,b) => a.start-b.start || a.key.localeCompare(b.key));

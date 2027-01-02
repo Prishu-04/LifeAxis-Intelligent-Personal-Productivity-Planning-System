@@ -12,9 +12,9 @@ import type { Local } from './settings';
 import type { Instant } from '../../domain/time';
 import type { Task } from '../../domain/entities';
 
-const short=(s:string)=>new Date(s).toLocaleString(undefined,{hour:'numeric',minute:'2-digit'});
 function label(task:Task) {return `${task.title} · ${task.estimated_min??'?'} min`;}
-function Review({local,current,days,close}:{local:Local;current:Instant;days:number;close:()=>void}) {
+export function Review({local,current,days,close}:{local:Local;current:Instant;days:number;close:()=>void}) {
+  const short=(s:string)=>new Date(s).toLocaleString(local.state.workspace.locale,{dateStyle:'short',timeStyle:'short',timeZone:local.state.workspace.timezone});
   const input={first:dateAt(current,local.state.workspace.timezone),days,now:current,replan:true};
   const plan=useMemo(()=>proposal(local.state,input),[local.state,current]);
   const [selected,choose]=useState<Set<UUID>>(()=>new Set(plan.changes.map(c=>c.task.id)));

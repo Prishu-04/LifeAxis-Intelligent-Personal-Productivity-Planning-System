@@ -7,6 +7,7 @@ import { uuid, type UUID } from '../domain/ids';
 import { commonColumns, version } from '../domain/schemas/common';
 import type { ListQuery, LocalCommandBatch, LocalCommitResult, Repository } from '../domain/ports';
 import type { Clock, Instant } from '../domain/time';
+import { calendarStamp, checkCalendar } from '../domain/calendar';
 
 export type State = Snapshot & { revisions: Readonly<Record<string, number>> };
 type Revision = { id: UUID; revision: number };
@@ -100,9 +101,27 @@ export class LocalRepository implements Repository {
 
   commit(input: LocalCommandBatch) { return this.transact(()=>input); }
 
-  async transact(build:(state:State,at:Instant)=>LocalCommandBatch): Promise<LocalCommitResult> {
+  async editCalendar(expected:number,build:(state:State,at:Instant)=>LocalCommandBatch) {
+    return this.write(build,{expected});
+  }
+
+  async undoCalendar(id:UUID) {
+    return this.db.transaction('rw',this.db.tables,async()=>{
+      const store=this.db.table('operations');
+      const log=z.strictObject({id:z.literal('calendar-undo'),operation_id:uuid,expected:z.int(),inverse:operation.array().min(1)}).parse(await store.get('calendar-undo'));
+      if(log.operation_id!==id || log.inverse.some(op=>!['calendar_blocks','recurrence_rules','recurrence_exceptions'].includes(op.entity_type))) throw Error('Calendar changed. Cannot undo.');
+      await this.write(()=>({workspace_id:this.workspace_id,operation_id:crypto.randomUUID(),operations:log.inverse}),{expected:log.expected,undo:true});
+      await store.delete('calendar-undo');
+    });
+  }
+
+  transact(build:(state:State,at:Instant)=>LocalCommandBatch) {return this.write(build);}
+
+  private async write(build:(state:State,at:Instant)=>unknown,calendar?:{expected:number;undo?:boolean}): Promise<LocalCommitResult> {
     return this.db.transaction('rw', this.db.tables, async () => {
       const state=await this.read();
+      if(calendar && calendarStamp(state)!==calendar.expected) throw Error('Calendar changed. Reopen the event or preview.');
+      const inverse:z.infer<typeof operation>[]=[];
       const now = this.clock.now();
       const batch=batchSchema.parse(build(state,now));
       if(batch.workspace_id!==this.workspace_id) throw Error('Workspace mismatch.');
@@ -115,6 +134,11 @@ export class LocalRepository implements Repository {
         seen.add(id);
         const table = this.table(type);
         const old = await table.get(id);
+        if(calendar && !calendar.undo) {
+          if(!['calendar_blocks','recurrence_rules','recurrence_exceptions'].includes(type)) throw Error('Invalid calendar change.');
+          const before=Object.fromEntries(Object.entries(old??{}).filter(([key])=>!(key in commonColumns.shape)));
+          inverse.push({...op,expected_local_revision:op.expected_local_revision+1,action:action==='create'?'delete':action==='delete'?'restore':'update',fields:action==='update'?before:undefined});
+        }
         if(type==='focus_sessions' && old && 'ended_at' in old && old.ended_at) throw Error('Session already ended.');
         const rev = await this.revisions.get(id);
         if ((action === 'create') !== !old || !!old !== !!rev || (rev?.revision ?? 0) !== op.expected_local_revision ||
@@ -131,7 +155,12 @@ export class LocalRepository implements Repository {
         await this.revisions.put({ id, revision });
         revisions.push({ entity_type: type, record_id: id, local_revision: revision });
       }
-      validateLinks(await this.read());
+      const after=await this.read();
+      validateLinks(after);
+      if(calendar && !calendar.undo){
+        checkCalendar(state,after,seen);
+        await this.db.table('operations').put({id:'calendar-undo',operation_id:batch.operation_id,expected:calendarStamp(after),inverse});
+      }
       return { operation_id: batch.operation_id, revisions };
     });
   }

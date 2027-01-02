@@ -24,8 +24,9 @@ export function addWork(repo:LocalRepository,input:{title:string;date:LocalDate;
     const start=input.start?deadline(input.date,input.start,zone).due_at:null;
     const tags=[input.category,...(input.topic?[`topic:${input.topic}`]:[])];
     const ops:Mutation[]=[{...task,action:'create',base_version:0,fields:{...blankTask(input.title),tags,status:'todo',due_date:input.date,description:input.notes||null,estimated_min:input.minutes}}];
-    if(start){
-      const end=Temporal.Instant.from(start).add({minutes:input.minutes}).toString();
+      if(start){
+        const end=Temporal.Instant.from(start).add({minutes:input.minutes}).toString();
+        if(events(s,Date.parse(start),Date.parse(end)).length || windows(s,Temporal.PlainDate.from(input.date)).protectedTime.some(w=>w.start<Date.parse(end)&&w.end>Date.parse(start))) throw Error('This overlaps an event or protected time. Choose another slot.');
       ops.push({...base(s,'calendar_blocks'),action:'create',base_version:0,fields:timedWork(s,input.title,task.record_id,start,end)});
     }
     return batch(s,ops);
