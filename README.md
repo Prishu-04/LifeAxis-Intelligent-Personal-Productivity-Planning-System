@@ -1,5 +1,7 @@
 # LifeAxis
 
+Use **Today → Customize** to reorder widgets with the handles or arrow buttons, change widths, hide cards or restore Daily targets. Choose **Save layout** to keep changes for this workspace and screen size. **Reset layout** restores the defaults when saved. Desktop, tablet and mobile layouts are independent. See the [Phase 04 report](docs/phase-reports/phase-04.md).
+
 [Phase 03 navigation](docs/phase-reports/phase-03.md) groups the existing tools under Planner and Workspaces. Home opens Today. Inbox shows local inbox tasks. Use **Ctrl/Cmd + K** to find pages, commands or tasks and **Alt + Q** to capture a task. On mobile, use More for Settings and shortcuts. Insights links to existing progress views. Connect explains which services are unavailable.
 
 **Intelligent Personal Productivity & Planning System**

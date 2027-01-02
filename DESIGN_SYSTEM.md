@@ -2,6 +2,10 @@
 
 Version 1.1 | Proposed original design | Related: PROJECT_REQUIREMENTS.md, ARCHITECTURE.md, TESTING.md
 
+## Phase 04 · Today
+
+The dashboard replaces the repeated summary row with actionable widgets. Desktop uses a 7:5 grid at 1280px and above, with equal columns below that width. Standard and wide cards follow document order. Below 768px cards form one column and priorities lead by default. The editor uses the active breakpoint at opening. Pointer handles and keyboard buttons change an unsaved draft. Movement is announced, Escape discards changes and Save layout commits them. The availability strip shows open time in the configured workday. Text and time links supplement the color segments. The numeric capacity also respects planning check-ins.
+
 ## Aurora · v2 Phase 02
 
 For implemented surfaces this section supersedes the historical palette, radii and type sizes below. See the [comparison and test evidence](docs/phase-reports/phase-02.md). Keep `src/app/globals.css` as the token source for both CSS and Tailwind. Use `bg-bg` for the canvas, `bg-surface` for cards, `bg-raised` for elevated controls, `text-muted` for supporting copy, `text-primary` for links and `bg-action text-on-action` for primary actions. The independent focus outline is 3px with a 2px offset. Calendar event fills and legend share `--event-*` variables. Domain colors belong to workspace data.

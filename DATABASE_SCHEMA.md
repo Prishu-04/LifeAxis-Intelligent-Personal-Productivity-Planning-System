@@ -64,6 +64,8 @@ Fields shown in addition to common columns. Type shorthand: text, bool, int, dec
 
 Workspace.settings typed shape: theme dark/light/system, reduce_motion bool, daily_start/end HH:mm, buffer_min 0..120, min_chunk_min 5..120, scheduling_horizon_days 1..31, study_daily_budget_min 0..1440 (default 180), mode_weights map domain->positive coefficient, protected defaults, reminder quiet_start/end, notify_enabled, journal_search_enabled, dashboard_cards list, ai_enabled bool, sync_excluded_types allowlisted set, first_run_done bool. Local preferences may include sidebar/theme device override; distinguish settings synced vs device-only. No secrets.
 
+Dexie v6 adds `settings.dashboard_layouts` to the local workspace. The optional archive field contains `desktop`, `tablet` and `mobile` arrays of `{id, size, hidden}`. Array position defines order. Each registered ID occurs once per array, at least one remains visible, and size is `standard` or `wide`. Mobile ignores widths. The legacy `dashboard_cards` field remains intact. The local workspace revision protects layout writes. No SQL migration.
+
 Phase 03 local archive schema v2 appends recurrence rules/exceptions, planner check-ins, plan changes, focus sessions and reserved roadmap/topic stores. v1 exports remain accepted and are normalized to empty Phase 03 collections before restore. Plan change snapshots retain only block fields, never operational revision rows.
 
 ## 3. Learning and university tables

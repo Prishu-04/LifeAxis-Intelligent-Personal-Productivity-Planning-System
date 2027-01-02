@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 
 test('Today reflects scheduled work, task completion, check-ins, planning and focus',async({page},info)=>{
   await page.clock.setFixedTime(new Date('2027-01-06T04:00:00Z'));
@@ -24,8 +25,12 @@ test('Today reflects scheduled work, task completion, check-ins, planning and fo
   const priorities=page.locator('[data-widget=priorities]');
   await expect(priorities).toContainText('0 of 1 complete');
   await expect(page.locator('[data-widget=deadlines]')).toContainText('Prepare synthetic notes');
+  await page.evaluate(()=>window.scrollTo(0,0));
   await page.screenshot({path:info.outputPath('populated.png'),fullPage:true,animations:'disabled'});
-  await priorities.getByRole('checkbox').check();
+  const scan=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+  expect(scan.violations.map(v=>[v.id,v.nodes[0]?.target])).toEqual([]);
+  await priorities.getByRole('checkbox').click();
+  await expect(priorities.getByRole('checkbox')).toBeChecked();
   await expect(priorities).toContainText('1 of 1 complete');
   await expect(page.locator('[data-widget=deadlines]')).not.toContainText('Prepare synthetic notes');
   await page.getByText("Today's planning check-in").click();
@@ -54,6 +59,9 @@ test('customize Today by keyboard and drag, persist, restore and reset each scre
   await expect(grid.first()).toHaveAttribute('data-widget',first);
   await customize.click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  await page.screenshot({path:info.outputPath('editor.png'),animations:'disabled'});
+  const scan=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+  expect(scan.violations.map(v=>[v.id,v.nodes[0]?.target])).toEqual([]);
   expect(await page.getByRole('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth)).toBe(true);
   await button('Move Remaining availability up').focus();
   await page.keyboard.press('Enter');

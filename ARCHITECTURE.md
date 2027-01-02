@@ -267,3 +267,7 @@ Keep `lifeaxis.theme` compatible with existing light and dark overrides. Missing
 ### ADR 011 — Section navigation and local Inbox, 2027-01-02
 
 Keep existing URLs canonical. `features/preview/routes.ts` supplies the destination names for navigation, search and static generation. Only `/inbox` adds a page. It uses the existing task list restricted to `inbox` status, with no additional storage. Include it in the public shell precache. Local workspace switching uses the same catalog activation and full reload as Settings. Planner and Workspaces expose links through sheets. Insights points to real local reports and Connect explains availability until later phases add providers. A native link fallback preserves offline navigation. Search opens the selected task editor by record identity and limits displayed matches to 25.
+
+### ADR 012 — Workspace dashboard preferences
+
+Store three validated layouts in workspace settings. Use a dedicated revision-checked transaction to avoid modifying availability windows or domains. Dexie v6 adds defaults only to a workspace missing layouts. Preserve the legacy JSON shape during checksum verification and supply defaults at initialization. New v4 exports carry layouts. Older strict readers may reject the optional field, so retain pre-upgrade backups and recover with a compatible reader. No derived metric is stored. The dashboard uses the scheduler’s capacity calculation, current local snapshot and workspace timezone. Provider widgets are absent from the registry until available.
