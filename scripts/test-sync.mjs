@@ -51,7 +51,6 @@ try{
   const button=(p,name)=>p.getByRole('button',{name,exact:true});
   async function device(width,address=email){
     const p=await browser.newPage({viewport:{width,height:900}});p.setDefaultTimeout(7000);
-    p.on('response',async r=>{if(r.url().includes('/api/v1/'))console.log(new URL(r.url()).pathname.split('/').at(-1),r.status(),(await r.json().catch(()=>null))?.error?.code??'');});
     await p.goto(origin);await p.getByLabel('Workspace name').fill('Synthetic planner');await button(p,'Create workspace').click();await button(p,'Customize').waitFor();
     await p.goto(origin+'/settings');await button(p,'Open sync account').click();await p.getByLabel('Account email').fill(address);
     const messages=async()=> (await (await fetch(mail+'/api/v1/messages')).json()).messages;
@@ -64,18 +63,37 @@ try{
   const a=await device(1440);
   await button(a,'Preview upload').click();await button(a,'Keep local only').click();
   expect(await sql`select * from lifeaxis.workspaces`).toHaveLength(0);
-  const shot=async(p,file)=>{await p.locator('#connect').scrollIntoViewIfNeeded();await p.screenshot({path:`docs/phase-reports/phase-06/${file}.png`,fullPage:true});};
+  const shot=async(p,file)=>{await p.locator('#connect').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));await p.screenshot({path:`test-results/sync-db/${file}.png`});};
   await button(a,'Preview upload').click();await shot(a,'preview');
   let push;
   a.on('request',r=>{if(r.url().endsWith('/sync/push'))push=r.postDataJSON();});
-  await button(a,'Enable sync and upload').click();await a.getByText('Sync complete.').waitFor().catch(async e=>{
-    console.log(await sql`select seq from lifeaxis.workspaces`,await sql`select jsonb_typeof(payload) from lifeaxis.change_log limit 1`);throw e;
-  });
+  // Lose the response after commit. Retry must reuse the durable operation UUID.
+  await a.route('**/sync/push',async route=>{
+    const response=await route.fetch();expect(response.status()).toBe(200);await route.abort();
+  },{times:1});
+  await button(a,'Enable sync and upload').click();await a.getByText(/Could not finish/).waitFor();
+  const original=push.batch_id;
+  await a.reload();await button(a,'Open sync account').click();await button(a,'Sync now').click();await a.getByText('Sync complete.').waitFor();
+  expect(push.batch_id).toBe(original);expect(await sql`select batch_id from lifeaxis.operation_log`).toHaveLength(1);
   const [{id,owner_id}]=await sql`select * from lifeaxis.workspaces`;
   const api=(p,user,body)=>p.request.fetch(`${origin}/api/v1/workspaces/${id}/sync/${body?'push':'pull?limit=2'}`,{headers:{origin,'x-lifeaxis':'1','x-lifeaxis-account':user},method:body?'POST':'GET',data:body});
+  expect((await a.request.post(`${origin}/api/v1/workspaces`,{headers:{origin:'https://other.invalid','x-lifeaxis':'1','x-lifeaxis-account':owner_id},data:{id,consent:true}})).status()).toBe(403);
   expect((await api(a,owner_id,push)).status()).toBe(200);
   expect((await api(a,owner_id,{...push,device_id:randomUUID()})).status()).toBe(409);
   expect((await (await api(a,owner_id)).json()).data.has_more).toBe(true);
+  const domain=push.operations.find(op=>op.entity_type==='domains');
+  const additions=['alpha','beta'].map(slug=>({...domain,record_id:randomUUID(),fields:{...domain.fields,slug,name:`Synthetic ${slug}`}}));
+  const batch_id=randomUUID();
+  const part=page=>({...push,batch_id,page,pages:2,operations:[additions[page]]});
+  for(let n=0;n<2;n++)expect((await (await api(a,owner_id,part(0))).json()).data.staged).toBe(0);
+  expect(await sql`select * from lifeaxis.change_log where record_id=${additions[0].record_id}`).toHaveLength(0);
+  expect((await api(a,owner_id,part(1))).status()).toBe(200);
+  const deletes=additions.map(({record_id,entity_type})=>({record_id,entity_type,base_version:1,expected_local_revision:2,action:'delete'}));
+  expect((await api(a,owner_id,{...push,batch_id:randomUUID(),operations:deletes})).status()).toBe(200);
+  expect(await sql`select seq from lifeaxis.change_log where payload->>'deleted_at' is not null`).toHaveLength(2);
+  await a.context().clearCookies({name:'lifeaxis-access'});
+  await button(a,'Sync now').click();await a.getByText('Sync complete.').waitFor();
+  expect((await a.context().cookies()).some(c=>c.name==='lifeaxis-access'&&c.httpOnly)).toBe(true);
   const other=await device(1024,'other@example.com');
   const [{uid}]=await sql`select id as uid from auth.users where email='other@example.com'`;
   for(const data of [undefined,push])expect((await api(other,uid,data)).status()).toBe(404);
@@ -83,7 +101,11 @@ try{
     await tx`set local role lifeaxis_sync`;await tx`select set_config('request.jwt.claim.sub',${uid},true)`;
     for(const table of ['memberships','workspaces','operation_log','upload_pages','change_log'])expect(await tx`select * from lifeaxis.${tx(table)}`).toHaveLength(0);
   });
-  console.log('Auth, decline, replay, pagination and two-owner RLS passed');
+  await expect(sql.begin(async tx=>{
+    await tx`set local role lifeaxis_sync`;await tx`select set_config('request.jwt.claim.sub',${uid},true)`;
+    await tx`insert into lifeaxis.operation_log values(${id},${randomUUID()},${randomUUID()},'test','{}')`;
+  })).rejects.toMatchObject({code:'42501'});
+  console.log('Auth, decline, interruption, replay, pagination, tombstones, refresh, origin checks and two-owner RLS passed');
   const b=await device(390);await b.getByRole('button',{name:/Download workspace/}).click();await button(b,'Customize').waitFor();
   await b.goto(origin+'/settings');await button(b,'Open sync account').click();await button(b,'Sync now').waitFor();
   async function rename(p,value){await p.getByLabel('Workspace name').fill(value);await button(p,'Save settings').click();await p.getByText(/1 pending batches/).waitFor();}

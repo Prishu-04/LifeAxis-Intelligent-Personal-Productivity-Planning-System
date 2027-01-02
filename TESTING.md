@@ -1,5 +1,7 @@
 # Pratyaksh OS 2027 — Testing & Quality Assurance
 
+For Phase 06 use a clean build without hosted configuration. Run `corepack.cmd pnpm build` and then `corepack.cmd pnpm test:db` with Docker Desktop and Playwright Chromium available. The script uses disposable PostgreSQL 17, Supabase Auth, Mailpit and an nginx email template, loopback ports and a local Next server on 3298. It supplies a test `auth.uid()` and a local HTTP proxy in place of the hosted gateway. Synthetic captures go to `test-results/sync-db`. Run the unconfigured regression suite separately. See [Phase 06 evidence](docs/phase-reports/phase-06.md).
+
 Version 1.0 | Proposed test plan, not executed | Related: requirements, design, DB, API, security and deployment specs.
 
 ## 1. Testing strategy

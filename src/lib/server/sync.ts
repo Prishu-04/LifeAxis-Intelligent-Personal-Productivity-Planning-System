@@ -61,7 +61,7 @@ export function cloudStore(sql:postgres.Sql,actor:UUID){
         return receipt.parse(prior.receipt);
       }
       await tx`delete from lifeaxis.upload_pages where workspace_id=${id} and received_at<now()-interval '24 hours'`;
-      await tx`insert into lifeaxis.upload_pages(workspace_id,batch_id,page,digest,payload) values(${id},${bid},${page.page},${digest},${JSON.stringify(page)}::jsonb) on conflict do nothing`;
+      await tx`insert into lifeaxis.upload_pages(workspace_id,batch_id,page,digest,payload) values(${id},${bid},${page.page},${digest},${JSON.stringify(page)}::text::jsonb) on conflict do nothing`;
       const [part]=await tx`select digest from lifeaxis.upload_pages where workspace_id=${id} and batch_id=${bid} and page=${page.page}`;
       if(part?.digest!==digest)throw new SyncError(409,'IDEMPOTENCY_MISMATCH');
       if(page.page+1<page.pages)return {staged:page.page};
@@ -93,11 +93,11 @@ export function cloudStore(sql:postgres.Sql,actor:UUID){
         catch{throw new SyncError(409,'SCHEDULE_CONFLICT');}
       }
       await tx`insert into lifeaxis.change_log(workspace_id,seq,record_id,version,entity_type,payload)
-        select ${id},p.* from jsonb_to_recordset(${JSON.stringify(writes)}::jsonb) as p(seq bigint,record_id uuid,version int,entity_type text,payload jsonb)`;
+        select ${id},p.* from jsonb_to_recordset(${JSON.stringify(writes)}::text::jsonb) as p(seq bigint,record_id uuid,version int,entity_type text,payload jsonb)`;
       const end=seq+writes.length;
       await tx`update lifeaxis.workspaces set seq=${end} where id=${id}`;
       const result={batch_id:bid,count:writes.length,committed_cursor:cursor(id,end)};
-      await tx`insert into lifeaxis.operation_log(workspace_id,batch_id,device_id,digest,receipt) values(${id},${bid},${page.device_id},${parts.map(p=>p.digest).join(',')},${JSON.stringify(result)}::jsonb)`;
+      await tx`insert into lifeaxis.operation_log(workspace_id,batch_id,device_id,digest,receipt) values(${id},${bid},${page.device_id},${parts.map(p=>p.digest).join(',')},${JSON.stringify(result)}::text::jsonb)`;
       await tx`delete from lifeaxis.upload_pages where workspace_id=${id} and batch_id=${bid}`;
       return result;
     }),

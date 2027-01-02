@@ -6,6 +6,18 @@ import { revisionSum } from '../../lib/repository';
 import { CloudError,download,request,synchronize } from './sync';
 import type { Local } from './settings';
 
+function Differences({local,cloud}:{local:Record<string,unknown>;cloud:Record<string,unknown>}){
+  const fields=[...new Set([...Object.keys(local),...Object.keys(cloud)])].filter(k=>
+    !['version','updated_at','created_at'].includes(k)&&JSON.stringify(local[k])!==JSON.stringify(cloud[k]));
+  return <div className="stack notice">
+    {fields.length===0&&<p>Both versions have the same content.</p>}
+    {fields.map(k=><div key={k}><strong>{k.replaceAll('_',' ')}</strong>
+      <p>Local · {JSON.stringify(local[k])??'Missing'}</p><p>Cloud · {JSON.stringify(cloud[k])??'Missing'}</p></div>)}
+    <details><summary>Full versions</summary><strong>Local</strong><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(local,null,2)}</pre>
+      <strong>Cloud</strong><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(cloud,null,2)}</pre></details>
+  </div>;
+}
+
 export function SyncPanel({local}:{local:Local}){
   const {repo,state}=local,meta=state.sync;
   const [session,setSession]=useState<Session>(),[login,setLogin]=useState(false),[sent,setSent]=useState(false);
@@ -45,9 +57,8 @@ export function SyncPanel({local}:{local:Local}){
         <Button disabled={busy} variant="secondary" onClick={()=>setPreview(undefined)}>Keep local only</Button></>):meta.owner!==owner?<p>This workspace belongs to another account.</p>:meta.paused?
         <Button disabled={busy} onClick={()=>run(()=>repo.pauseSync(false))}>Resume manual sync</Button>:meta.conflicts.length?<>
           <h3>Review versions</h3><p>Choose one side for all overlapping changes. Unrelated edits are preserved. Export a backup first to retain a separate copy.</p>
-          {[...conflicts.values()].map(c=><details key={c.record_id}><summary>{c.entity_type} · {c.record_id.slice(0,8)}</summary>
-            <strong>Local</strong><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(rows.find(r=>r.row.id===c.record_id)?.row??null,null,2)}</pre>
-            <strong>Cloud</strong><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(c.record,null,2)}</pre></details>)}
+          {[...conflicts.values()].map(c=><details key={c.record_id} open={conflicts.size===1}><summary>{c.entity_type.replaceAll('_',' ')} · {c.record_id.slice(0,8)}</summary>
+            <Differences local={rows.find(r=>r.row.id===c.record_id)?.row??{}} cloud={c.record}/></details>)}
           {[false,true].map(useCloud=><Button key={String(useCloud)} disabled={busy} onClick={()=>run(async()=>{await repo.receive(owner,meta.cursor,meta.conflicts,{useCloud,revision:revisionSum(state),order:meta.order});await sync();})}>{useCloud?'Use cloud versions':'Keep local versions'}</Button>)}</>:
         <Button disabled={busy} onClick={()=>run(sync)}>Sync now</Button>}
       <Button disabled={busy} variant="secondary" onClick={()=>run(async()=>{await request('auth/logout',undefined,{});setSession(undefined);setPreview(undefined);setEmail('');})}>Sign out</Button></>}

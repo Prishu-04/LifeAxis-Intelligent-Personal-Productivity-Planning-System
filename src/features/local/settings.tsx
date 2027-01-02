@@ -24,7 +24,7 @@ export function DataTools({ local }: { local?: Local }) {
   }
   return <div className="stack">
     {local && <>
-      <h2>Data & recovery</h2><p>{warning} Backups include trash and are unencrypted.</p>
+      <h2>Data & recovery</h2><p>{local?.state.sync?'Unsynced changes are stored in this browser. Export a private backup regularly.':warning} Backups include trash and are unencrypted.</p>
       <Button disabled={busy} variant="secondary" onClick={() => run(async () => {
         const json = await backup(local.repo);
         const link = document.createElement('a');

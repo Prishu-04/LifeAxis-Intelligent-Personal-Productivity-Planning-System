@@ -203,8 +203,9 @@ export class LocalRepository implements Repository {
         const existing = await table.toArray();
         const removed = existing.filter(r => !r.deleted_at && !rows.some(item => item.id === r.id));
         for (const row of [...rows, ...removed]) {
-          touched.add(row.id);
           const prior = existing.find(r => r.id === row.id);
+          if(prior&&!removed.includes(row)&&JSON.stringify(prior)===JSON.stringify(row))continue;
+          touched.add(row.id);
           const rev = await this.revisions.get(row.id);
           if (prior?.deleted_at || (!!rev !== !!prior)) throw Error('Invalid settings reference.');
           await table.put(entitySchemas[type].parse({ ...row, created_at: prior?.created_at ?? now, updated_at: now,

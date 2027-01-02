@@ -1,5 +1,7 @@
 # Pratyaksh OS 2027 — Security, Privacy & Data Protection
 
+Phase 06 uses existing verified accounts, email codes and server-managed HttpOnly SameSite Strict cookies scoped to `/api/v1`. HTTPS sets Secure. Loopback HTTP is reserved for development. The API checks the configured origin on mutations, verifies the user with Supabase, compares the expected account, and sets the database identity within each restricted transaction. Only status and duration are emitted as request metrics. The in-process throttle is per server instance. Configure provider and deployment limits before hosting. Sign-out clears browser cookies and attempts provider revocation. Local workspaces and private conflict copies remain on disk. Use separate browser profiles on shared machines. Tombstones retain content and do not constitute permanent erasure.
+
 Version 1.0 | Proposed threat model and control requirements, not a security certification | Related: ARCHITECTURE.md, DATABASE_SCHEMA.md, API_DOCUMENTATION.md, TESTING.md, DEPLOYMENT.md
 
 ## 1. Security objectives and boundaries
